@@ -54,12 +54,12 @@ pub fn var_value(name: &str) -> Option<(String, VarSource, Vec<VarSource>)> {
     a.vars.with(|t| t.iter().find(|v| v.name == bare).map(|v| (v.value.clone(), v.source, v.shadowed.clone())))
 }
 
-/// Valor de `name` listo para mostrar: las secretas van tapadas y, si no hay valor, dice por qué.
+/// Valor de `name` listo para mostrar: las secretas y las del `.env` van tapadas y, si no hay valor, dice por qué.
 pub fn var_shown(name: &str) -> String {
     let a = app();
     let src = var_source(name);
     match var_value(name) {
-        Some((v, _, _)) if src == VarSource::Secret && !a.reveal.get() => "•".repeat(v.chars().count().clamp(6, 16)),
+        Some((v, _, _)) if src.hidden() && !a.reveal.get() => "•".repeat(v.chars().count().clamp(6, 16)),
         Some((v, _, _)) => v,
         None if src == VarSource::Dynamic => "se genera al enviar".into(),
         None => format!("no existe en «{}»", a.env.get()),
@@ -214,7 +214,7 @@ pub fn VarLegend() -> impl IntoView {
         VarSource::Env => "del entorno activo",
         VarSource::Secret => "secreta del entorno: no se guarda en git",
         VarSource::Collection => "común a toda la colección",
-        VarSource::Dotenv => "del archivo .env",
+        VarSource::Dotenv => "del archivo .env: su valor se muestra tapado",
         VarSource::Dynamic => "se genera sola al enviar ($uuid, $timestamp…)",
         VarSource::Flow => "dato de otro paso del flujo",
         VarSource::Missing => "no existe en este entorno: falta definirla",
@@ -278,7 +278,7 @@ fn set_field(el: &Element, v: &str, caret: usize) {
 /// Todo lo que se puede insertar: variables, dinámicas y referencias del flujo.
 fn candidates() -> Vec<(String, String, &'static str)> {
     let a = app();
-    let mut out: Vec<(String, String, &'static str)> = a.vars.with(|t| t.iter().map(|v| (v.name.clone(), if v.source == VarSource::Secret { "••••••".into() } else { v.value.clone() }, v.source.css())).collect());
+    let mut out: Vec<(String, String, &'static str)> = a.vars.with(|t| t.iter().map(|v| (v.name.clone(), if v.source.hidden() { "••••••".into() } else { v.value.clone() }, v.source.css())).collect());
     out.extend(DYNAMIC_VARS.iter().map(|d| (d.to_string(), "dinámica".into(), "v-dynamic")));
     a.flow_ctx.with(|f| {
         if let Some((flow, outs, _)) = f {
