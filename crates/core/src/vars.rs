@@ -18,6 +18,10 @@ pub enum VarSource {
 }
 
 impl VarSource {
+    /// Su valor se muestra tapado: las secretas y el `.env`, donde suelen estar las llaves.
+    pub fn hidden(self) -> bool {
+        matches!(self, VarSource::Secret | VarSource::Dotenv)
+    }
     /// Clase CSS que pinta la variable (`.v-env`, `.v-missing`…).
     pub fn css(self) -> &'static str {
         match self {
@@ -147,6 +151,8 @@ mod tests {
         assert_eq!((t.value.as_str(), t.source, t.shadowed.clone()), ("rt", VarSource::Runtime, vec![VarSource::Env]));
         assert_eq!(s.get("process.env.url").as_deref(), Some("dot"));
         assert_eq!(s.get("KEY").as_deref(), Some("k"));
+        assert!(s.lookup("KEY").unwrap().source.hidden(), "el .env se tapa");
+        assert!(VarSource::Secret.hidden() && !s.lookup("url").unwrap().source.hidden(), "si el entorno tapa al .env, se ve el del entorno");
         assert_eq!(s.table().len(), 3);
         let keys = vec!["svc".to_string()];
         assert_eq!(classify("svc.response.id", &s.table(), &keys), VarSource::Flow);
