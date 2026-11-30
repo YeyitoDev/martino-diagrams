@@ -1,6 +1,6 @@
 //! Modo Peticiones: barra lateral, pantallas, paneles, editor y respuesta.
 use crate::api;
-use crate::state::{app, Collection, ConfirmAction, Modal, Panel, Screen, TreeItem};
+use crate::state::{app, Collection, ConfirmAction, Modal, Mode, Panel, Screen, TreeItem};
 use crate::ui::{copy, fmt_size, status_class, Gutter, JsonTree, KvTable, VarField};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -27,8 +27,11 @@ pub fn Sidebar() -> impl IntoView {
         a.flow_open.track();
         spawn_local(async move { flows.set(api::get::<Vec<Value>>("/api/flows").await.unwrap_or_default()) });
     });
+    // En Flujos es una capa que se abre desde el riel; en Peticiones, una columna fija.
+    let in_flows = move || a.mode.get() == Mode::Flows;
+    let shown = move || if in_flows() { a.side_peek.get() } else { a.sidebar.get() };
     view! {
-        <aside class="side" style:width=move || format!("{}px", a.sidebar_w.get()) style:display={move || if a.sidebar.get() { "flex" } else { "none" }}>
+        <aside class="side" class:peek=in_flows style:width=move || format!("{}px", a.sidebar_w.get()) style:display=move || if shown() { "flex" } else { "none" }>
             <div class="head">
                 <input class="in grow" placeholder="Buscar petición o flujo…" data-noac prop:value=move || filter.get() on:input=move |e| filter.set(event_target_value(&e)) />
                 <button class="btn ghost sm" title="Nueva colección" on:click=move |_| new_collection()>"＋"</button>

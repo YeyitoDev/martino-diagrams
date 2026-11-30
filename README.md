@@ -127,12 +127,14 @@ El ID se guarda en el archivo de la petición (`info.id` en `.yml`, `meta { id }
 Encadena peticiones como pasos de un diagrama. Cada paso puede usar lo que devolvieron los anteriores: `{{cuenta.response.id}}`.
 
 - **Cada paso es una ficha** con su **ID fijo** (`SRV-01`, `CND-02`, `EQV-01`; un Servicio muestra el ID de su petición, `PAG-001`), la **forma de su tipo** y **una frase** que dice qué hace: «Busca entrada.banco en la tabla bancos», «Sigue si entrada.monto ≤ 5000».
-- **Carriles por etapa:** **⇶ Ordenar** acomoda cada paso en su fase, *Datos → Validar → Preparar → Enviar → Responder*, y lo deshaces con Ctrl+Z.
+- **Carriles por etapa:** **⋯ → ⇶ Ordenar por etapa** acomoda cada paso en su fase, *Datos → Validar → Preparar → Enviar → Responder*, y lo deshaces con Ctrl+Z.
 - **Ejecutar se ve:** el camino recorrido se pinta en verde, lo que no corrió se apaga y **el gato narra** cada paso («Paso 8 · PAG-001 Enviar al banco: 200 · 184 ms»).
 - **Añadir pasos:** botón **«＋ Añadir paso»** (menú por grupos, con nombre y para qué sirve) o **`/`** para buscarlo por lo que quieres hacer: «cifrar», «si», «llamar».
 - **Columna de Servicios:** las peticiones de la colección, filtrables por nombre o ID; clic o arrastrar crea el paso.
 - **Pegar un cURL** sobre el lienzo (Ctrl+V) o en «＋ Añadir paso» crea un Servicio con esa petición.
-- **Entrada siempre a la vista**, con **escenarios** (código y nombre) que cambian los valores de un clic; se oculta con ▾.
+- **El lienzo primero:** una sola barra (lo ocasional está en **⋯**), el explorador es un **riel** que se abre encima del lienzo (Ctrl+B) y el panel de un paso sólo sale al elegirlo (se cierra con Esc).
+- **Entrada en «▶ Ejecutar ▾»:** las entradas guardadas (código y nombre) cambian los valores de un clic.
+- **Panel de servicio:** **«Datos que recibe»** muestra una fila por variable de la petición, con su valor y de dónde sale, y avisa si **falta** alguna. Query, Headers y Body muestran lo que ya trae la petición y lo que cambias sólo en ese paso. En «Resultado» se ve qué campos usan otros pasos.
 - **Condiciones legibles:** «Si `entrada.monto` *Menor o igual que (LTE)* `5000` Y si…», con varias reglas Y/O; tras ejecutar, cada regla dice su valor y si se cumple.
 - **Mapeo sin errores:** clic en un campo de la respuesta copia su `{{ruta}}`; al pegarla en otro paso se ve su valor debajo; escribir `entrada.` autocompleta los campos.
 - **Buscador del lienzo**, **nodos redimensionables** y **respuesta recortada** bajo cada paso (sólo los campos que usa alguien).
@@ -214,7 +216,7 @@ Para traducir códigos: `002 → BCP`, `PE → Perú`, `ACTIVO → A`.
 
 ![Inicio: presentación con un flujo animado, las funciones y el tutorial en 4 pasos](docs/img/inicio.jpg)
 
-La colección `collections/gratis` trae 6 flujos listos para ejecutar con el entorno **publico**, de más fácil a más complejo. Cada uno tiene sus casos QA:
+La colección `collections/gratis` trae 8 flujos listos para ejecutar con el entorno **publico**, de más fácil a más complejo. Cada uno tiene sus casos QA:
 
 | Flujo | Qué muestra | Servicios | Casos |
 |---|---|---|---|
@@ -224,15 +226,32 @@ La colección `collections/gratis` trae 6 flujos listos para ejecutar con el ent
 | **Viaje: clima y cambio por país** | Tabla `paises` → 2 servicios **en paralelo** → unión en JavaScript → condición | Open-Meteo, ExchangeRate-API | 3 (Perú, Japón, país que no existe) |
 | **Pago firmado y cifrado** | Tabla `bancos` → reglas → **JWS** → **JWE** → **HMAC** en header → envío → descifra y verifica el eco | httpbin | 3 (pago OK, banco inválido, monto alto) |
 | **Duelo pokémon** | 2 servicios en paralelo → unión → tabla `tipos` (inglés → español) → empate o ganador | PokéAPI | 4 (incluye 404 de un nombre inventado) |
+| **Pruebas · Login y perfil** | Login → **extraer el token** → `Authorization: Bearer {{token}}` → perfil; rama de error | DummyJSON | 2 (usuario de prueba, clave mala) |
+| **Pruebas · Autor y sus publicaciones** | Autor → sus posts → resumen en JavaScript → POST simulado; 404 por la rama de error | JSONPlaceholder | 2 (autor 1, autor inexistente) |
 
 ```bash
 martino flow gratis--tutorial-1 --env publico --cases
 martino flow gratis--viaje --env publico --cases
 martino flow gratis--pago-cifrado --env publico --cases
 martino flow gratis--duelo-pokemon --env publico --cases
+martino flow gratis--login-dummyjson --env publico --cases
+martino flow gratis--autor-jsonplaceholder --env publico --cases
 ```
 
+En **«cURL»** (barra de arriba) hay botones con **cURLs de prueba** listos (httpbin, JSONPlaceholder, DummyJSON, PokéAPI, Open-Meteo y un 404) para pegarlos y ejecutarlos.
+
 > Las llaves del flujo de pago son **de prueba** y están en sus Variables. No las uses para nada real.
+
+### Casos de uso con servicios locales
+
+| Flujo | Qué muestra | Cómo levantar el servicio |
+|---|---|---|
+| **Pago de tarjeta desde cuenta** (`banco--pago-tarjeta`) | Integración de dos sistemas: consulta y retención en **cuentas** → pago en el **core de tarjetas** → detalle **POSTED** (200) o **PENDING** (202). Cada paso explica su regla y una nota muestra qué valores viajan (`retencionId`, `transaccionId`). 6 casos. | `python3 ejemplos/banco/simulador.py` (puerto 4500), entorno **local** |
+| **json-server · relaciones y borrado** (`json-server--relaciones-y-borrado`) | La lógica interna de [typicode/json-server](https://github.com/typicode/json-server) contada como flujo, con `archivo:línea` en cada paso: filtros con operador, paginación, `_embed` y el borrado en cascada que también se lleva huérfanos de otras cuentas. | `npx json-server@1.0.0-beta.15 db.json --port 4600` con `{"cuentas":[],"movimientos":[]}`, entorno **local** |
+
+```bash
+martino flow banco--pago-tarjeta --env local --cases
+```
 
 ---
 
@@ -246,9 +265,18 @@ martino --root ./mi-proyecto serve        # carpeta de trabajo explícita
 martino flow <id> [--env dev] [--input entrada.json] [--compare]
 martino flow <id> --cases                 # todos los casos QA; exit 1 si falla alguno
 
+martino flow-yaml <id>                    # el flujo en YAML
+martino flow-import flujo.yml [--id x]    # crea o reemplaza un flujo desde YAML
+martino mcp                               # servidor MCP por stdio para agentes
+
 martino import-postman coleccion.json [--name Nombre]
 martino import-postman entorno.json --collection demo
 ```
+
+**Agentes (MCP):** el repo trae `.mcp.json`, así que Claude Code abierto aquí ve las herramientas `martino_*`:
+listar colecciones, leer una petición, enviar peticiones (cada una queda guardada en una colección, que se crea si no existe), generar la carpeta de casos de prueba de un endpoint desde un YAML, escribir un flujo en YAML, ejecutarlo con sus casos y leer la guía. Un analista
+le pide «explícame este servicio» y el agente devuelve un flujo con cada paso documentado, que se ve como flujograma en la UI.
+La skill `.claude/skills/martino-flujo` le dice cómo hacerlo.
 
 Ejemplo en CI (GitHub Actions):
 
@@ -310,6 +338,14 @@ curl -fsSL https://raw.githubusercontent.com/YeyitoDev/martino-diagrams/master/s
 ```
 
 [`scripts/fly-setup.sh`](scripts/fly-setup.sh) crea la app y el volumen, genera la llave, guarda el token de despliegue como secreto `FLY_API_TOKEN` del repo y te muestra tu enlace `https://martino.fly.dev/?key=…`. Desde ahí, **cada push a `master` se despliega solo**: el workflow [`deploy.yml`](.github/workflows/deploy.yml) compila, corre las pruebas y despliega. Archivos: [`fly.toml`](fly.toml), [`deploy/`](deploy).
+
+### Demo abierta en Fly (sin llave)
+
+[`https://martino-demo.fly.dev`](https://martino-demo.fly.dev) es una copia para probar sin pedir nada: entra cualquiera, sin llave.
+Para que no sea un proxy abierto, `MARTINO_DEMO=1` **sólo deja llamar a los hosts de `MARTINO_ALLOWED_HOSTS`**
+(las APIs de prueba de los ejemplos), también al seguir redirecciones, y Martino no arranca en demo si esa lista está vacía.
+No tiene volumen: lo que cambien los visitantes se borra cuando la máquina se reinicia. Config: [`fly.demo.toml`](fly.demo.toml);
+se despliega en el mismo workflow si existe el secreto `FLY_DEMO_API_TOKEN` (`fly tokens create deploy -a martino-demo`).
 
 ### A mano (cualquier sistema)
 

@@ -6,7 +6,7 @@ use martino_core::flow::{Flow, NodeOut};
 use martino_core::model::Request;
 use martino_core::vars::VarInfo;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -28,6 +28,9 @@ pub struct Collection {
     pub items: Vec<TreeItem>,
     pub environments: Vec<String>,
 }
+
+/// Flujo, salidas por clave de paso y variables de la última ejecución.
+pub type FlowCtx = (Flow, HashMap<String, NodeOut>, Map<String, Value>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -127,13 +130,15 @@ pub struct App {
     pub collection: RwSignal<String>,
     pub env: RwSignal<String>,
     pub vars: RwSignal<Vec<VarInfo>>,
-    /// Flujo abierto + últimos resultados (para colorear y mostrar `{{nodo.x}}`).
-    pub flow_ctx: RwSignal<Option<(Flow, HashMap<String, NodeOut>)>>,
+    /// Flujo abierto + últimos resultados y variables (para colorear y mostrar `{{nodo.x}}`).
+    pub flow_ctx: RwSignal<Option<FlowCtx>>,
     pub screens: RwSignal<Vec<Screen>>,
     pub screen: RwSignal<String>,
     pub active_panel: RwSignal<String>,
     pub sidebar: RwSignal<bool>,
     pub sidebar_w: RwSignal<f64>,
+    /// En Flujos la barra lateral es un riel; esto la abre encima del lienzo.
+    pub side_peek: RwSignal<bool>,
     /// Pantalla de Inicio (presentación y tutorial); se muestra la primera vez.
     pub home: RwSignal<bool>,
     pub modal: RwSignal<Option<Modal>>,
@@ -203,6 +208,7 @@ impl App {
             active_panel: RwSignal::new(String::new()),
             sidebar: RwSignal::new(true),
             sidebar_w: RwSignal::new(270.0),
+            side_peek: RwSignal::new(false),
             home: RwSignal::new(local_get("martino.inicio").is_none()),
             modal: RwSignal::new(None),
             toasts: RwSignal::new(vec![]),

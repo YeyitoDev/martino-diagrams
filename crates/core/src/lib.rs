@@ -11,6 +11,7 @@ pub mod lookup;
 pub mod model;
 pub mod postman;
 pub mod qa;
+pub mod service;
 pub mod usage;
 pub mod vars;
 pub mod yaml_req;

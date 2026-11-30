@@ -15,7 +15,8 @@ const COLORS: [&str; 7] = ["", "#f5c518", "#57c78a", "#6aa8f0", "#c792ea", "#ef6
 pub fn Inspector() -> impl IntoView {
     let ed = ed();
     view! {
-        <aside class="finsp">
+        <aside class="finsp" on:pointerdown=|e| e.stop_propagation() on:wheel=|e| e.stop_propagation()>
+            <button class="finsp-x" aria-label="Cerrar el panel (Esc)" title="Cerrar (Esc)" on:click=move |_| ed.close_insp()>"×"</button>
             {move || {
                 let _ = ed.rev.get();
                 if ed.code.get() {
@@ -60,7 +61,7 @@ fn JsonField(value: Value, #[prop(into)] on_change: Callback<Value>, #[prop(opti
     }
 }
 
-fn pairs_of(id: String, get: fn(&Node) -> Vec<Pair>, set: fn(&mut Node, Vec<Pair>), key_ph: &'static str, val_ph: &'static str) -> impl IntoView {
+pub fn pairs_of(id: String, get: fn(&Node) -> Vec<Pair>, set: fn(&mut Node, Vec<Pair>), key_ph: &'static str, val_ph: &'static str) -> impl IntoView {
     let ed = ed();
     let id2 = id.clone();
     view! {
@@ -79,7 +80,7 @@ fn NodeInspector(id: String) -> impl IntoView {
     let kind = n0.kind.clone();
     let tab = RwSignal::new(if ed.steps.with_untracked(|s| s.contains_key(&id)) { "res" } else { "edit" });
     let body = match kind.as_str() {
-        "request" => view! { <RequestEditor id=id.clone() /> }.into_any(),
+        "request" => view! { <crate::flow_service::ServiceEditor id=id.clone() /> }.into_any(),
         "condition" => view! { <ConditionEditor id=id.clone() /> }.into_any(),
         "extract" => view! {
             <h4>"Guardar en variables"</h4>
@@ -126,7 +127,7 @@ fn NodeInspector(id: String) -> impl IntoView {
         "end" => view! { <crate::ui::Info><p>"Une las ramas que llegan y da el flujo por terminado aunque no haya Respuesta."</p></crate::ui::Info> }.into_any(),
         _ => view! { <p class="muted">"Sin opciones."</p> }.into_any(),
     };
-    let id_c = id.clone();
+    let (id_c, id_d) = (id.clone(), id.clone());
     let key_ref = move || format!("{{{{{}}}}}", node.with(|n| n.as_ref().map(|n| n.key.clone()).unwrap_or_default()));
     view! {
         <section>
@@ -136,14 +137,15 @@ fn NodeInspector(id: String) -> impl IntoView {
                 <span class="grow"></span>
                 <button class="btn ghost sm danger" title="Borrar nodo (Supr)" on:click=move |_| ed.delete_selected()>"🗑"</button>
             </div>
-            <div class="insp-2">
-                <label class="f">"Nombre"{node_text(id.clone(), |n| n.name.clone(), |n, v| n.name = v, "Nombre visible")}</label>
-                <label class="f" title="Con esta clave lo leen otros nodos: {{clave.campo}}">"Clave"{node_text(id.clone(), |n| n.key.clone(), |n, v| n.key = v, "servicio")}</label>
-            </div>
-            <details class="insp-more" open=node.with_untracked(|n| n.as_ref().is_some_and(|n| !n.desc.is_empty()))>
-                <summary>"Descripción"</summary>
-                {node_text(id.clone(), |n| n.desc.clone(), |n, v| n.desc = v, "Para qué sirve este paso (opcional)")}
-            </details>
+            <div class="insp-name">{node_text(id.clone(), |n| n.name.clone(), |n, v| n.name = v, "Nombre del paso")}</div>
+            {move || node.with(|n| n.as_ref().map(|n| n.desc.clone())).filter(|d| !d.is_empty()).map(|d| view! { <p class="insp-desc" title=d.clone()>{d.clone()}</p> })}
+            <details class="insp-more">
+                <summary>"Clave, descripción y color"</summary>
+            <label class="f" title="Con esta clave lo leen otros pasos: {{clave.campo}}">"Clave"{node_text(id.clone(), |n| n.key.clone(), |n, v| n.key = v, "servicio")}</label>
+            <label class="f">"Descripción"
+                <textarea class="in" rows="3" placeholder="Para qué sirve este paso (opcional)" prop:value=move || node.with(|n| n.as_ref().map(|n| n.desc.clone()).unwrap_or_default())
+                    on:input=move |e| { let v = event_target_value(&e); ed.edit_node(&id_d, move |n| n.desc = v) }></textarea>
+            </label>
             <div class="row swatches" title="Color del nodo en el lienzo">
                 {COLORS.into_iter().map(|c| {
                     let i = id_c.clone();
@@ -151,6 +153,7 @@ fn NodeInspector(id: String) -> impl IntoView {
                         style=format!("background:{}", if c.is_empty() { "var(--bg-3)" } else { c }) on:click=move |_| ed.edit_node(&i, |n| n.color = c.into())></span> }
                 }).collect_view()}
             </div>
+            </details>
         </section>
         <div class="tabs">
             <button class:on=move || tab.get() == "edit" on:click=move |_| tab.set("edit")>"Editar"</button>
@@ -188,79 +191,66 @@ fn NodeResult(id: String) -> impl IntoView {
             {st["error"].as_str().map(|e| view! { <pre class="code err-text">{e.to_string()}</pre> })}
             {st["sent"]["url"].as_str().map(|u| view! { <div class="mono muted" style="word-break:break-all">{format!("{} {u}", st["sent"]["method"].as_str().unwrap_or(""))}</div> })}
             {out["value"].as_str().map(|t| view! { <crate::flow_steps::TokenParts text=t.to_string() /> })}
-            <crate::flow_steps::PinList id=id2.clone() />
-            <p class="muted">"Clic en una clave copia su "<span class="mono">"{{ruta}}"</span>" para usarla en otro nodo."</p>
-            {pick("response").map(|v| view! { <h4>"Respuesta"</h4><JsonTree value=v prefix=format!("{key}.response") /> })}
-            {pick("value").map(|v| view! { <h4>"Valor"</h4><JsonTree value=v prefix=key.clone() /> })}
-            {pick("input").map(|v| view! { <h4>"Entrada enviada"</h4><JsonTree value=v prefix=format!("{key}.input") /> })}
-            {pick("headers").map(|v| view! { <h4>"Headers"</h4><JsonTree value=v prefix=format!("{key}.headers") /> })}
+            <UsedList key=key.clone() />
+            {pick("response").or_else(|| pick("value")).map(|v| {
+                let (n, prefix) = (v.as_object().map_or(0, |o| o.len()), if out["response"].is_null() { key.clone() } else { format!("{key}.response") });
+                // Abierta si nadie usa nada todavía: entonces es lo único que hay que ver.
+                let open = ed.used.with_untracked(|u| u.get(&key).is_none_or(|v| v.is_empty()));
+                view! {
+                    <details class="insp-more" open=open>
+                        <summary>{if n > 0 { format!("Respuesta completa · {n} campos") } else { "Respuesta completa".into() }}</summary>
+                        <p class="muted">"Clic en una clave copia su "<span class="mono">"{{ruta}}"</span>" para usarla en otro paso."</p>
+                        <JsonTree value=v prefix=prefix />
+                    </details>
+                }
+            })}
+            <details class="insp-more"><summary>"Mostrar en el nodo"</summary><crate::flow_steps::PinList id=id2.clone() /></details>
+            {pick("input").map(|v| view! { <details class="insp-more"><summary>"Lo que se envió"</summary><JsonTree value=v prefix=format!("{key}.input") /></details> })}
+            {pick("headers").map(|v| view! { <details class="insp-more"><summary>"Headers de la respuesta"</summary><JsonTree value=v prefix=format!("{key}.headers") /></details> })}
         }
         .into_any()
     }
 }
 
-/// Peticiones de la colección del flujo (para elegir la petición de un Servicio o el global).
-fn col_paths(ed: Ed) -> Vec<(String, String)> {
-    let a = app();
-    let col = ed.flow.with(|f| f.collection.clone());
-    a.collections.with(|cs| cs.iter().find(|c| c.id == col).map(|c| bru_paths(&c.items)).unwrap_or_default())
-}
-
+/// Los campos de este paso que leen otros pasos, con su valor de la última ejecución.
+/// Clic en uno copia su referencia para pegarla en otro paso.
 #[component]
-fn RequestEditor(id: String) -> impl IntoView {
+fn UsedList(key: String) -> impl IntoView {
     let ed = ed();
-    let id2 = id.clone();
-    let id_r = id.clone();
-    let id3 = id.clone();
-    let tab = RwSignal::new("vars");
-    let tabs: [(&str, &str); 5] = [("vars", "Vars"), ("query", "Query"), ("headers", "Headers"), ("body", "Body"), ("save", "Guardar")];
-    let id_b = id.clone();
-    view! {
-        <h4>"Petición"</h4>
-        <div class="row">
-            <select class="in grow" prop:value=move || ed.flow.with(|f| f.node(&id2).map(|n| n.req_ref.clone()).unwrap_or_default())
-                on:change=move |e| { let v = event_target_value(&e); ed.edit_node(&id_r, move |n| n.req_ref = v) }>
-                <option value="">"— elige una petición —"</option>
-                {move || col_paths(ed).into_iter().map(|(p, name)| { let (on, i) = (p.clone(), id3.clone()); view! { <option value=p.clone() selected=move || ed.flow.with(|f| f.node(&i).is_some_and(|n| n.req_ref == on))>{format!("{name}  ·  {p}")}</option> } }).collect_view()}
-            </select>
-            <button class="btn primary" title="Enviar sólo este servicio con los datos de la última ejecución" on:click=move |_| { ed.run_node(id_b.clone()) }>"Enviar"</button>
-        </div>
-        <crate::ui::Info><p>"Puedes arrastrar una petición de la barra lateral al lienzo. Usa "<span class="mono">"{{entrada.campo}}"</span>" o "<span class="mono">"{{otro_nodo.response.x}}"</span>" en los valores."</p></crate::ui::Info>
-        <div class="tabs">
-            {tabs.into_iter().map(|(k, l)| view! { <button class:on=move || tab.get() == k on:click=move |_| tab.set(k)>{l}</button> }).collect_view()}
-        </div>
-        {move || {
-            let id = id.clone();
-            match tab.get() {
-                "vars" => view! { <crate::ui::Info><p>"Variables de la petición antes de enviarla (ganan sobre el entorno)."</p></crate::ui::Info>{input_chips(ed, id.clone())}{pairs_of(id, |n| n.vars.clone(), |n, v| n.vars = v, "variable", "{{entrada.userId}}")} }.into_any(),
-                "query" => pairs_of(id, |n| n.query_overrides.clone(), |n, v| n.query_overrides = v, "parámetro", "valor").into_any(),
-                "headers" => pairs_of(id, |n| n.header_overrides.clone(), |n, v| n.header_overrides = v, "header", "valor").into_any(),
-                "body" => view! { <p class="muted">"Campos del body JSON a reemplazar (ruta → valor)."</p>{pairs_of(id, |n| n.body_overrides.clone(), |n, v| n.body_overrides = v, "cliente.id", "{{entrada.id}}")} }.into_any(),
-                _ => view! { <crate::ui::Info><p>"Guarda valores de la respuesta en variables del flujo: "<span class="mono">"response.x"</span>", "<span class="mono">"status"</span>", "<span class="mono">"headers.x"</span></p></crate::ui::Info>{pairs_of(id, |n| n.save_vars.clone(), |n, v| n.save_vars = v, "variable", "response.id")} }.into_any(),
-            }
-        }}
-    }
-}
-
-/// Campos de la Entrada que el servicio aún no usa: un clic agrega la variable `campo = {{entrada.campo}}`.
-fn input_chips(ed: Ed, id: String) -> impl IntoView {
-    let id = StoredValue::new(id);
-    let free = move || ed.flow.with(|f| {
-        let (Some(inp), Some(n)) = (f.input_node(), f.node(&id.get_value())) else { return vec![] };
-        let fields = inp.data.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
-        fields.into_iter().map(|k| (format!("{{{{{}.{k}}}}}", inp.key), k)).filter(|(r, _)| !n.vars.iter().any(|p| p.value.contains(r.as_str()))).collect::<Vec<_>>()
-    });
     move || {
-        let list = free();
-        (!list.is_empty()).then(|| view! {
-            <div class="in-chips"><span class="muted">"Insertar de la Entrada:"</span>
-                {list.into_iter().map(|(r, k)| { let (r2, k2) = (r.clone(), k.clone()); view! {
-                    <button class="chip v-flow" title=format!("Agrega la variable {k} = {r}")
-                        on:click=move |_| { let (r, k) = (r2.clone(), k2.clone()); ed.edit_node(&id.get_value(), move |n| n.vars.push(Pair::new(&k, &r))) }>{format!("＋ {k}")}</button>
-                } }).collect_view()}
+        let mut used = ed.used.with(|u| u.get(&key).cloned().unwrap_or_default());
+        let mut seen = std::collections::HashSet::new();
+        used.retain(|u| seen.insert((u.path.clone(), u.by.clone())));
+        if used.is_empty() {
+            return None;
+        }
+        let out = ed.outs.with(|o| o.get(&key).cloned()).unwrap_or_default();
+        let is_req = ed.flow.with(|f| f.by_key(&key).is_some_and(|n| n.kind == "request"));
+        Some(view! {
+            <h4>"Lo que usan otros pasos"</h4>
+            <div class="used-list">
+                {used.into_iter().map(|u| {
+                    let v = if is_req { flow::service_value(&out, &u.path) } else { flow::data_value(&out, &u.path) };
+                    let shown = v.map(|v| martino_core::interp::value_to_text(&v)).unwrap_or_else(|| "—".into());
+                    let r = format!("{{{{{key}.{}}}}}", u.path);
+                    view! {
+                        <button class="used-i" title=format!("Clic copia {r}") on:click=move |_| copy(&r)>
+                            <span class="mono">{martino_core::usage::short_path(&u.path).to_string()}</span>
+                            <b class="mono">{shown}</b>
+                            <span class="muted">{format!("→ {}", u.by)}</span>
+                        </button>
+                    }
+                }).collect_view()}
             </div>
         })
     }
+}
+
+/// Peticiones de la colección del flujo (para elegir la petición de un Servicio o el global).
+pub fn col_paths(ed: Ed) -> Vec<(String, String)> {
+    let a = app();
+    let col = ed.flow.with(|f| f.collection.clone());
+    a.collections.with(|cs| cs.iter().find(|c| c.id == col).map(|c| bru_paths(&c.items)).unwrap_or_default())
 }
 
 /// La comparación en palabras completas, con su código corto: «No es igual a (NEQ)».
@@ -299,12 +289,11 @@ pub fn rule_eval(r: &Rule) -> Option<(String, bool)> {
         return None;
     }
     app().flow_ctx.with(|f| {
-        let (flow, outs) = f.as_ref()?;
+        let (flow, outs, vars) = f.as_ref()?;
         if outs.is_empty() {
             return None;
         }
-        let vars = serde_json::Map::new();
-        let ctx = martino_core::flow::RefCtx { flow, outs, vars: &vars };
+        let ctx = martino_core::flow::RefCtx { flow, outs, vars };
         // Ruta sin llaves (lo normal) o plantilla con `{{…}}`.
         let actual = if r.left.contains("{{") { Some(ctx.value(&r.left, &|_| None, false)) } else { ctx.lookup(r.left.trim()) };
         let ok = martino_core::flow::check(actual.as_ref(), &r.op, &ctx.render(&r.right, &|_| None));

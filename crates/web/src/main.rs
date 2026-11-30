@@ -2,7 +2,10 @@ mod api;
 mod cases;
 mod flow_panels;
 mod flow_steps;
+mod flow_scenario;
+mod flow_service;
 mod flow_story;
+mod flow_toolbar;
 mod home;
 mod flow_inspector;
 mod flows;
@@ -72,7 +75,7 @@ fn Shell() -> impl IntoView {
             (true, true, "Enter") => { e.prevent_default(); requests::run_screen() }
             (true, false, "Enter") if a.mode.get_untracked() == Mode::Requests => { e.prevent_default(); if let Some(p) = a.active() { a.run_panels(vec![p]) } }
             (true, _, "s") if a.mode.get_untracked() == Mode::Requests => { e.prevent_default(); if let Some(p) = a.active() { a.save_panel(&p) } }
-            (true, _, "b") => { e.prevent_default(); a.sidebar.update(|s| *s = !*s) }
+            (true, _, "b") => { e.prevent_default(); if a.mode.get_untracked() == Mode::Flows { a.side_peek.update(|s| *s = !*s) } else { a.sidebar.update(|s| *s = !*s) } }
             (true, _, "e") => { e.prevent_default(); a.modal.set(Some(Modal::Env(None))) }
             (true, _, "1") => { e.prevent_default(); a.mode.set(Mode::Requests) }
             (true, _, "2") => { e.prevent_default(); a.mode.set(Mode::Flows) }
@@ -139,7 +142,7 @@ fn Shell() -> impl IntoView {
             </header>
             <div class="main">
                 <requests::Sidebar />
-                {move || a.sidebar.get().then(|| view! { <ui::Gutter
+                {move || (a.sidebar.get() && a.mode.get() != Mode::Flows).then(|| view! { <ui::Gutter
                     on_drag=move |(dx, _, start): (f64, f64, bool)| { if start { start_w.set(a.sidebar_w.get_untracked()); return } a.sidebar_w.set((start_w.get_untracked() + dx).clamp(180.0, 600.0)) }
                     on_reset=move |_| a.sidebar_w.set(270.0) /> })}
                 {move || match a.mode.get() {

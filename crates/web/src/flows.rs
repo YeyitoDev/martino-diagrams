@@ -3,7 +3,7 @@
 use crate::api;
 use crate::flow_inspector::Inspector;
 use crate::requests::DND_REQ;
-use crate::state::{app, uid, ConfirmAction, Modal, TreeItem};
+use crate::state::{app, uid, TreeItem};
 use crate::ui::{copy, start_drag};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -133,6 +133,8 @@ pub enum Pane {
     Canvas,
     /// El mismo flujo como pasos numerados por etapa.
     Story,
+    /// El camino de un caso en línea recta, por sistema.
+    Scenario,
     Qa,
     Tables,
 }
@@ -170,7 +172,7 @@ pub struct Ed {
     pub used: Memo<HashMap<String, Vec<Used>>>,
     /// Qué respuesta muestran los nodos en el lienzo: usado | todo | nada.
     pub resp: RwSignal<&'static str>,
-    /// Panel derecho (inspector) visible.
+    /// Ajustes y resultado del flujo abiertos aunque no haya un paso elegido.
     pub insp: RwSignal<bool>,
     /// Columna de servicios (selección rápida) visible.
     pub svc: RwSignal<bool>,
@@ -213,7 +215,7 @@ impl Ed {
             table_list: RwSignal::new(vec![]),
             tables_of: RwSignal::new(String::new()),
             resp: RwSignal::new("usado"),
-            insp: RwSignal::new(true),
+            insp: RwSignal::new(false),
             svc: RwSignal::new(false),
             find: RwSignal::new(String::new()),
             last_step: RwSignal::new(None),
@@ -221,6 +223,17 @@ impl Ed {
             redo: StoredValue::new(vec![]),
             last: StoredValue::new(0.0),
         }
+    }
+
+    /// El inspector sale sólo cuando hay algo que mostrar: un paso elegido, el código o los ajustes del flujo.
+    pub fn insp_open(&self) -> bool {
+        self.sel.get().is_some() || self.code.get() || self.insp.get()
+    }
+
+    pub fn close_insp(&self) {
+        self.sel.set(None);
+        self.code.set(false);
+        self.insp.set(false);
     }
 
     /// Guarda una foto para deshacer; las ráfagas de menos de 300 ms van en una sola.
@@ -260,7 +273,7 @@ impl Ed {
         self.rev.update(|r| *r += 1);
     }
 
-    fn travel(&self, back: bool) {
+    pub fn travel(&self, back: bool) {
         let (from, to) = if back { (self.undo, self.redo) } else { (self.redo, self.undo) };
         let mut prev = None;
         from.update_value(|v| prev = v.pop());
@@ -470,9 +483,9 @@ impl Ed {
         self.pane.update(|x| *x = if *x == p { Pane::Canvas } else { p });
     }
 
-    /// Acomoda los pasos en columnas (botón «Ordenar»); se puede deshacer.
-    pub fn arrange(&self) {
-        self.edit(|f| martino_core::layout::arrange(f, crate::flow_story::LANE_W, H + 80.0));
+    /// Acomoda los pasos (botones «Ordenar» y «Carriles»); se puede deshacer.
+    pub fn arrange(&self, by: impl FnOnce(&mut Flow)) {
+        self.edit(by);
         self.rev.update(|r| *r += 1);
         self.fit();
     }
@@ -509,7 +522,7 @@ pub fn FlowsView() -> impl IntoView {
     let ed = Ed::new();
     provide_context(ed);
     // Lo que ven los campos con `{{…}}` (colores y valores): el flujo y sus últimos resultados.
-    Effect::new(move |_| a.flow_ctx.set(Some((ed.flow.get(), ed.outs.get()))));
+    Effect::new(move |_| a.flow_ctx.set(Some((ed.flow.get(), ed.outs.get(), ed.vars.get()))));
     ed.refresh(None);
     // Tras borrar el flujo abierto (ConfirmModal deja `flow_open` en None) se vuelve a cargar la lista.
     Effect::new(move |_| {
@@ -545,6 +558,10 @@ pub fn FlowsView() -> impl IntoView {
                 ed.travel(false);
             }
             (false, _, "Delete" | "Backspace") if !in_field && ed.pane.get_untracked() == Pane::Canvas => ed.delete_selected(),
+            (false, _, "Escape") if !in_field => {
+                ed.close_insp();
+                a.side_peek.set(false);
+            }
             _ => {}
         }
     });
@@ -598,9 +615,16 @@ pub fn FlowsView() -> impl IntoView {
         }
         a.flow_dirty.set(false);
     });
+    // Al abrir un flujo desde el explorador, el explorador se cierra: el lienzo vuelve a quedar libre.
+    Effect::new(move |_| {
+        a.flow_open.track();
+        a.side_peek.set(false);
+    });
     view! {
+        <div class="frow">
+        <crate::flow_toolbar::Rail />
         <div class="flows">
-            <Toolbar />
+            <crate::flow_toolbar::Toolbar />
             {move || if ed.id.get().is_none() {
                 view! {
                     <div class="empty grow col" style="align-items:center;justify-content:center">
@@ -615,64 +639,12 @@ pub fn FlowsView() -> impl IntoView {
                 match ed.pane.get() {
                     Pane::Qa => view! { <crate::cases::CasesView /> }.into_any(),
                     Pane::Tables => view! { <crate::tables::TablesView /> }.into_any(),
-                    Pane::Story => view! { <div class="fbody"><crate::flow_story::StoryView />{move || ed.insp.get().then(|| view! { <Inspector /> })}</div> }.into_any(),
-                    Pane::Canvas => view! { <div class="fbody"><Canvas />{move || ed.svc.get().then(|| view! { <crate::flow_panels::ServicePalette /> })}{move || ed.insp.get().then(|| view! { <Inspector /> })}</div> }.into_any(),
+                    Pane::Scenario => view! { <div class="fbody"><crate::flow_scenario::ScenarioView />{move || ed.insp_open().then(|| view! { <Inspector /> })}</div> }.into_any(),
+                    Pane::Story => view! { <div class="fbody"><crate::flow_story::StoryView />{move || ed.insp_open().then(|| view! { <Inspector /> })}</div> }.into_any(),
+                    Pane::Canvas => view! { <div class="fbody"><Canvas />{move || ed.svc.get().then(|| view! { <crate::flow_panels::ServicePalette /> })}{move || ed.insp_open().then(|| view! { <Inspector /> })}</div> }.into_any(),
                 }
             }}
         </div>
-    }
-}
-
-#[component]
-fn Toolbar() -> impl IntoView {
-    let (a, ed) = (app(), ed());
-    let del = move |_| {
-        if let Some(id) = ed.id.get_untracked() {
-            let name = ed.flow.with_untracked(|f| f.name.clone());
-            a.modal.set(Some(Modal::Confirm { text: format!("¿Borrar el flujo «{name}»? Se elimina el archivo flows/{id}.flow.json."), action: ConfirmAction::DeleteFlow(id) }));
-        }
-    };
-    view! {
-        <div class="ftool">
-            <button class="btn ghost sm" class:on=move || a.sidebar.get() title="Mostrar u ocultar la barra lateral (Ctrl+B)" on:click=move |_| a.sidebar.update(|s| *s = !*s)>"☰"</button>
-            <div class="tgroup" title="Flujo abierto: cámbialo desde la barra lateral">
-                <input class="in ftitle" data-noac title="Nombre del flujo" prop:value=move || ed.flow.with(|f| f.name.clone())
-                    on:change=move |e| { let v = event_target_value(&e); ed.edit(|f| f.name = v) } />
-                <span class="dirty-dot" class:on=move || ed.dirty.get() title="Cambios sin guardar"></span>
-                <button class="btn ghost sm danger" title="Borrar este flujo" disabled=move || ed.id.get().is_none() on:click=del>"🗑"</button>
-            </div>
-            <div class="views" title="Ver el flujo como lienzo o como historia (pasos numerados por etapa)">
-                <button class:on=move || ed.pane.get() != Pane::Story on:click=move |_| ed.pane.set(Pane::Canvas)>"Lienzo"</button>
-                <button class:on=move || ed.pane.get() == Pane::Story on:click=move |_| ed.pane.set(Pane::Story)>"Historia"</button>
-            </div>
-            <button class="btn ghost sm" class:on=move || ed.svc.get() title="Buscar un servicio de la colección y añadirlo (tecla S)" on:click=move |_| ed.svc.update(|v| *v = !*v)>"▤ Servicios "<kbd>"S"</kbd></button>
-            <crate::flow_panels::AddStep />
-            <div class="tgroup" title="Editar">
-                <button class="btn ghost sm" title="Deshacer (Ctrl+Z)" on:click=move |_| ed.travel(true)>"↶"</button>
-                <button class="btn ghost sm" title="Rehacer (Ctrl+Y)" on:click=move |_| ed.travel(false)>"↷"</button>
-                <button class="btn ghost sm" title="Encuadrar todo" on:click=move |_| ed.fit()>"⊡"</button>
-                <button class="btn ghost sm" class:hot=move || !ed.flow.with(crate::flow_story::in_lanes)
-                    title="Ordenar: acomoda cada paso en el carril de su etapa (Datos, Validar, Preparar, Enviar, Responder). Ctrl+Z deshace" on:click=move |_| ed.arrange()>"⇶ Ordenar"</button>
-            </div>
-            <span class="grow"></span>
-            <div class="tgroup" title="Ver">
-                <select class="in sm" title="Qué datos se ven debajo de cada nodo después de ejecutar" on:change=move |e| ed.resp.set(match event_target_value(&e).as_str() { "todo" => "todo", "nada" => "nada", _ => "usado" })>
-                    {[("usado", "Datos: lo usado"), ("todo", "Datos: todo"), ("nada", "Datos: ocultos")].into_iter().map(|(k, l)| view! { <option value=k selected=move || ed.resp.get() == k>{l}</option> }).collect_view()}
-                </select>
-                <button class="btn ghost sm" class:on=move || ed.pane.get() == Pane::Tables title="Tablas de equivalencia de la colección (código → nombre)" on:click=move |_| ed.toggle(Pane::Tables)>"⇆ Tablas"</button>
-                <button class="btn ghost sm" class:on=move || ed.pane.get() == Pane::Qa title="Casos de prueba de este flujo: importar CSV, qué esperas y ejecutar" on:click=move |_| ed.toggle(Pane::Qa)>
-                    {move || format!("☰ Casos {}", ed.flow.with(|f| f.cases.len()))}
-                </button>
-                <button class="btn ghost sm" class:on=move || ed.code.get() title="Ver y editar el flujo como YAML o JSON" on:click=move |_| ed.code.update(|c| *c = !*c)>"</>"</button>
-            </div>
-            <div class="tgroup" title="Ejecutar">
-                <label class="row muted sm" title="Compara la respuesta con el servicio global real"><input type="checkbox" prop:checked=move || ed.compare.get() on:change=move |e| ed.compare.set(event_target_checked(&e)) />"Comparar"</label>
-                <button class="btn sm" title="Guardar (Ctrl+S)" disabled=move || !ed.dirty.get() on:click=move |_| spawn_local(async move { if ed.save().await { a.toast("ok", "Flujo guardado") } })>"Guardar"</button>
-                <button class="btn primary sm" title="Ejecutar el flujo (Ctrl+Enter)" disabled=move || ed.running.get() on:click=move |_| ed.run()>
-                    {move || if ed.running.get() { "Ejecutando…" } else { "▶ Ejecutar" }}
-                </button>
-            </div>
-            <button class="btn ghost sm" class:on=move || ed.insp.get() title="Mostrar u ocultar el panel de propiedades" on:click=move |_| ed.insp.update(|v| *v = !*v)>"⚙ Panel"</button>
         </div>
     }
 }
@@ -691,6 +663,7 @@ fn Canvas() -> impl IntoView {
         }
         ed.sel.set(None);
         ed.sel_edge.set(None);
+        app().side_peek.set(false);
         let (px, py, z) = ed.view.get_untracked();
         start_drag(&e, move |dx, dy| ed.view.set((px + dx, py + dy, z)), || {});
     };
@@ -786,7 +759,6 @@ fn Canvas() -> impl IntoView {
                     <NodeView id=id link=link />
                 </For>
             </div>
-            <crate::flow_panels::InputDock />
             <crate::flow_panels::CanvasSearch />
             <crate::flow_story::Guide />
             <ResultBar />
@@ -979,7 +951,7 @@ fn ResultBar() -> impl IntoView {
                     <span class="muted">{format!("{} pasos", r["steps"].as_array().map(|s| s.len()).unwrap_or(0))}</span>
                     {(diffs > 0).then(|| view! { <span class="chip warn">{format!("{diffs} diferencias")}</span> })}
                     {r["error"].as_str().map(|e| view! { <span class="err-text">{e.to_string()}</span> })}
-                    <button class="btn ghost sm" title="Ver la respuesta y el detalle" on:click=move |_| { ed.sel.set(None); ed.code.set(false) }>"Ver detalle"</button>
+                    <button class="btn ghost sm" title="Ver la respuesta y el detalle" on:click=move |_| { ed.sel.set(None); ed.code.set(false); ed.insp.set(true) }>"Ver respuesta"</button>
                     <button class="btn ghost sm" title="Cerrar" on:click=move |_| ed.result.set(None)>"✕"</button>
                 </div>
             }
