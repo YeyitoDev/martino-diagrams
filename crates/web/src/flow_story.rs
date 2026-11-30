@@ -100,23 +100,16 @@ pub fn Lanes() -> impl IntoView {
 pub fn Guide() -> impl IntoView {
     let ed = ed();
     move || {
-        let running = ed.running.get();
-        let n = ed.steps.with(|s| s.len());
-        let text = if let Some(r) = ed.result.get().filter(|_| !running) {
-            match (r["status"].as_u64(), r["error"].as_str()) {
-                (_, Some(e)) => format!("Se detuvo en el paso {n}: {e}"),
-                (Some(s), _) => format!("Listo: respondió {s} en {n} pasos."),
-                _ => format!("Terminó en {n} pasos sin respuesta."),
-            }
-        } else if running {
-            let last = ed.last_step.get().and_then(|id| ed.flow.with(|f| f.node(&id).map(|nd| (nd.name.clone(), node_code(f, nd)))));
-            let st = ed.last_step.get().and_then(|id| ed.steps.with(|s| s.get(&id).cloned()));
-            match (last, st) {
-                (Some((name, code)), Some(st)) => format!("Paso {n} · {code} {name}: {}", brief(&st)),
-                _ => "Arrancando…".into(),
-            }
-        } else {
+        // Sólo narra mientras corre: al terminar, el resultado queda en la barra de abajo.
+        if !ed.running.get() {
             return None;
+        }
+        let n = ed.steps.with(|s| s.len());
+        let last = ed.last_step.get().and_then(|id| ed.flow.with(|f| f.node(&id).map(|nd| (nd.name.clone(), node_code(f, nd)))));
+        let st = ed.last_step.get().and_then(|id| ed.steps.with(|s| s.get(&id).cloned()));
+        let text = match (last, st) {
+            (Some((name, code)), Some(st)) => format!("Paso {n} · {code} {name}: {}", brief(&st)),
+            _ => "Arrancando…".into(),
         };
         Some(view! {
             <div class="fguide" on:pointerdown=|e| e.stop_propagation()>

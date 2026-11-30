@@ -131,8 +131,7 @@ pub fn PinList(id: String) -> impl IntoView {
         let used = ed.used.with(|u| u.get(&n.key).cloned().unwrap_or_default());
         let prefix = if n.kind == "request" { "response." } else { "" };
         Some(view! {
-            <h4>"Mostrar en el nodo"</h4>
-            <crate::ui::Info><p>"Lo que usa otro nodo se muestra solo. Marca lo que quieras ver además."</p></crate::ui::Info>
+            <p class="muted">"Lo que usa otro paso se muestra solo. Marca lo que quieras ver además."</p>
             <div class="pins">
                 {keys.into_iter().map(|k| {
                     let path = format!("{prefix}{k}");
@@ -343,10 +342,7 @@ pub fn LookupEditor(id: String) -> impl IntoView {
             return p;
         }
         let v = spec.get().value;
-        app().flow_ctx.with(|f| f.as_ref().map(|(flow, outs)| {
-            let vars = serde_json::Map::new();
-            martino_core::flow::RefCtx { flow, outs, vars: &vars }.render(&v, &|_| None)
-        })).unwrap_or(v)
+        app().flow_ctx.with(|f| f.as_ref().map(|(flow, outs, vars)| martino_core::flow::RefCtx { flow, outs, vars }.render(&v, &|_| None))).unwrap_or(v)
     };
     let in_col = move || t.with(|t| t.as_ref().map(|t| t.cols.iter().position(|c| *c == spec.with(|s| s.column.clone())).unwrap_or(0)).unwrap_or(0));
     view! {

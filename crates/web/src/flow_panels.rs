@@ -279,13 +279,18 @@ pub fn ServicePalette() -> impl IntoView {
     }
 }
 
-/// Entrada siempre a la vista (se puede ocultar). Sus campos se editan aquí, y las «entradas guardadas»
-/// son los casos QA del flujo: elegir una la carga en los campos; los CSV de Casos QA llegan aquí solos.
+/// «▶ Ejecutar» con la entrada a un clic (▾): elegir una entrada guardada (los casos QA del flujo),
+/// cambiar sus valores o guardarlos como otra. Así la entrada no ocupa el lienzo cuando no se ejecuta.
 #[component]
-pub fn InputDock() -> impl IntoView {
+pub fn RunButton() -> impl IntoView {
     let ed = ed();
-    let open = RwSignal::new(true);
+    let open = RwSignal::new(false);
     let inp = Memo::new(move |_| ed.flow.with(|f| f.input_node().map(|n| (n.id.clone(), n.key.clone(), n.data.clone()))));
+    // La entrada guardada que coincide con los valores actuales (si alguna).
+    let current = Memo::new(move |_| {
+        let data = inp.with(|i| i.as_ref().map(|i| i.2.clone()))?;
+        ed.flow.with(|f| f.cases.iter().find(|c| c.input == data).map(|c| (c.id.clone(), c.name.clone())))
+    });
     let set = move |id: String, k: String, raw: String| {
         // Número, booleano o JSON si se lee como tal; si no, texto ("001" queda como texto).
         let v = serde_json::from_str::<Value>(&raw).ok().filter(|v| !v.is_string()).unwrap_or(Value::String(raw));
@@ -303,72 +308,65 @@ pub fn InputDock() -> impl IntoView {
             f.cases.extend(new);
         });
     };
+    let run = move || { open.set(false); ed.run() };
     view! {
-        <div class="fdock" class:closed=move || !open.get() on:pointerdown=|e| e.stop_propagation() on:wheel=|e| e.stop_propagation()>
-            <div class="fdock-h">
-                <button class="fdock-tg" title=move || if open.get() { "Ocultar la entrada" } else { "Mostrar la entrada" } on:click=move |_| open.update(|o| *o = !*o)>
-                    {move || if open.get() { "▾" } else { "▸" }}<span class="kshape k-input"></span>"Entrada"
-                    <span class="muted">{move || ed.flow.with(|f| (!f.cases.is_empty()).then(|| format!(" · {} guardadas", f.cases.len())))}</span>
-                </button>
-                <span class="grow"></span>
-                {move || inp.with(|i| i.as_ref().map(|(id, ..)| id.clone())).map(|id| view! {
-                    <button class="btn ghost sm" title="Abrir en el inspector (agregar o quitar campos)" on:click=move |_| ed.sel.set(Some(id.clone()))>"✎"</button>
-                })}
-            </div>
-            <Show when=move || open.get()>
-                {move || match inp.get() {
-                    None => view! {
-                        <button class="btn ghost sm" on:click=move |_| { let n = ed.place("input"); let id = n.id.clone(); ed.edit(|f| f.nodes.push(n)); ed.sel.set(Some(id)) }>"+ Añadir entrada"</button>
-                    }.into_any(),
-                    Some((id, key, data)) => {
-                        let fields = data.as_object().cloned().unwrap_or_default();
-                        let empty = fields.is_empty();
-                        let (id_l, data_s, data_c) = (id.clone(), data.clone(), data.clone());
-                        let cases: Vec<(String, String, Value)> = ed.flow.with_untracked(|f| f.cases.iter().map(|c| (c.id.clone(), c.name.clone(), c.input.clone())).collect());
-                        let current = cases.iter().find(|c| c.2 == data_c).map(|c| c.0.clone()).unwrap_or_default();
-                        view! {
-                            {(!cases.is_empty()).then(|| {
-                                let byid = cases.clone();
-                                view! {
-                                    <label class="fdock-sc" title="Escenario: elige uno y los campos cambian a sus valores">
-                                        <span class="muted">"Escenario"</span>
-                                        <select class="in" prop:value=current.clone() on:change=move |e| {
-                                            let v = event_target_value(&e);
-                                            if let Some(c) = byid.iter().find(|c| c.0 == v) { load(id_l.clone(), c.2.clone()) }
-                                        }>
-                                            <option value="" disabled=true>"— valores editados —"</option>
-                                            {cases.into_iter().map(|(cid, name, _)| { let on = cid == current; view! { <option value=cid.clone() selected=on>{format!("{cid} · {name}")}</option> } }).collect_view()}
-                                        </select>
-                                    </label>
-                                }
-                            })}
-                            {fields.into_iter().map(|(k, v)| {
-                                let (id, k2, tip) = (id.clone(), k.clone(), format!("{{{{{key}.{k}}}}}"));
-                                let shown = v.as_str().map(String::from).unwrap_or_else(|| v.to_string());
-                                view! {
-                                    <label class="fdock-f" title=tip>
-                                        <span class="mono">{k}</span>
-                                        <input class="in" data-noac prop:value=shown
-                                            on:change=move |e| set(id.clone(), k2.clone(), event_target_value(&e))
-                                            on:keydown=move |e: web_sys::KeyboardEvent| if e.key() == "Enter" && !(e.ctrl_key() || e.meta_key()) {
-                                                if let Some(t) = e.target().and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(t).ok()) { let _ = t.blur(); }
-                                                ed.run();
-                                            } />
-                                    </label>
-                                }
-                            }).collect_view()}
-                            {empty.then(|| view! { <p class="muted">"Sin campos: agrégalos con ✎"</p> })}
-                            <div class="row">
-                                <button class="btn ghost sm" title="Guarda estos valores como otra entrada (un caso QA)" on:click=move |_| save_as(data_s.clone())>"+ Guardar entrada"</button>
-                                <button class="btn ghost sm" title="Importa entradas desde CSV o ejecútalas todas" on:click=move |_| ed.pane.set(crate::flows::Pane::Qa)>"CSV / todas"</button>
-                            </div>
-                        }.into_any()
-                    }
-                }}
-                <button class="btn primary sm" disabled=move || ed.running.get() on:click=move |_| ed.run()>
-                    {move || if ed.running.get() { "Ejecutando…" } else { "▶ Ejecutar" }}
-                </button>
-            </Show>
+        <div class="pop-anchor runbtn">
+            <button class="btn primary sm" title="Ejecutar el flujo (Ctrl+Enter)" disabled=move || ed.running.get() on:click=move |_| run()>
+                {move || if ed.running.get() { "Ejecutando…".to_string() } else { current.get().map_or("▶ Ejecutar".into(), |c| format!("▶ Ejecutar · {}", c.1)) }}
+            </button>
+            <button class="btn primary sm run-more" aria-label="Elegir la entrada" title="Elegir o cambiar la entrada" aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|o| *o = !*o)>"▾"</button>
+            {move || open.get().then(|| view! {
+                <div class="fdock run-menu" on:pointerdown=|e| e.stop_propagation() on:wheel=|e| e.stop_propagation()>
+                    {move || match inp.get() {
+                        None => view! {
+                            <p class="muted">"Este flujo no recibe datos."</p>
+                            <button class="btn ghost sm" on:click=move |_| { let n = ed.place("input"); let id = n.id.clone(); ed.edit(|f| f.nodes.push(n)); ed.sel.set(Some(id)); open.set(false) }>"+ Añadir entrada"</button>
+                        }.into_any(),
+                        Some((id, key, data)) => {
+                            let fields = data.as_object().cloned().unwrap_or_default();
+                            let empty = fields.is_empty();
+                            let (id_l, id_e, data_s) = (id.clone(), id.clone(), data.clone());
+                            let cases: Vec<(String, String, Value)> = ed.flow.with_untracked(|f| f.cases.iter().map(|c| (c.id.clone(), c.name.clone(), c.input.clone())).collect());
+                            let cur = current.get_untracked().map(|c| c.0).unwrap_or_default();
+                            view! {
+                                {(!cases.is_empty()).then(|| view! {
+                                    <h5>"Entradas guardadas"</h5>
+                                    <div class="fdock-list">
+                                        {cases.into_iter().map(|(cid, name, input)| {
+                                            let (on, i) = (cid == cur, id_l.clone());
+                                            view! { <button class="fdock-e" class:on=on on:click=move |_| load(i.clone(), input.clone())><span class="mono muted">{cid}</span>{name}</button> }
+                                        }).collect_view()}
+                                    </div>
+                                })}
+                                {fields.into_iter().map(|(k, v)| {
+                                    let (id, k2, tip) = (id.clone(), k.clone(), format!("{{{{{key}.{k}}}}}"));
+                                    let shown = v.as_str().map(String::from).unwrap_or_else(|| v.to_string());
+                                    view! {
+                                        <label class="fdock-f" title=tip>
+                                            <span class="mono">{k}</span>
+                                            <input class="in" data-noac prop:value=shown
+                                                on:change=move |e| set(id.clone(), k2.clone(), event_target_value(&e))
+                                                on:keydown=move |e: web_sys::KeyboardEvent| if e.key() == "Enter" && !(e.ctrl_key() || e.meta_key()) {
+                                                    if let Some(t) = e.target().and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(t).ok()) { let _ = t.blur(); }
+                                                    run();
+                                                } />
+                                        </label>
+                                    }
+                                }).collect_view()}
+                                {empty.then(|| view! { <p class="muted">"Sin campos todavía."</p> })}
+                                <div class="row">
+                                    <button class="btn ghost sm" title="Agregar o quitar campos en el inspector" on:click=move |_| { ed.sel.set(Some(id_e.clone())); open.set(false) }>"✎ Campos"</button>
+                                    {current.get().is_none().then(|| view! { <button class="btn ghost sm" title="Guarda estos valores como otra entrada (un caso QA)" on:click=move |_| save_as(data_s.clone())>"+ Guardar entrada"</button> })}
+                                </div>
+                            }.into_any()
+                        }
+                    }}
+                    <div class="row">
+                        <button class="btn primary sm grow" disabled=move || ed.running.get() on:click=move |_| run()>"▶ Ejecutar"</button>
+                        <button class="btn sm" title="Ejecutar todas las entradas guardadas e importar CSV" on:click=move |_| { open.set(false); ed.pane.set(crate::flows::Pane::Qa) }>"Casos y CSV"</button>
+                    </div>
+                </div>
+            })}
         </div>
     }
 }

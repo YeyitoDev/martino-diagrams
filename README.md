@@ -127,12 +127,14 @@ El ID se guarda en el archivo de la petición (`info.id` en `.yml`, `meta { id }
 Encadena peticiones como pasos de un diagrama. Cada paso puede usar lo que devolvieron los anteriores: `{{cuenta.response.id}}`.
 
 - **Cada paso es una ficha** con su **ID fijo** (`SRV-01`, `CND-02`, `EQV-01`; un Servicio muestra el ID de su petición, `PAG-001`), la **forma de su tipo** y **una frase** que dice qué hace: «Busca entrada.banco en la tabla bancos», «Sigue si entrada.monto ≤ 5000».
-- **Carriles por etapa:** **⇶ Ordenar** acomoda cada paso en su fase, *Datos → Validar → Preparar → Enviar → Responder*, y lo deshaces con Ctrl+Z.
+- **Carriles por etapa:** **⋯ → ⇶ Ordenar por etapa** acomoda cada paso en su fase, *Datos → Validar → Preparar → Enviar → Responder*, y lo deshaces con Ctrl+Z.
 - **Ejecutar se ve:** el camino recorrido se pinta en verde, lo que no corrió se apaga y **el gato narra** cada paso («Paso 8 · PAG-001 Enviar al banco: 200 · 184 ms»).
 - **Añadir pasos:** botón **«＋ Añadir paso»** (menú por grupos, con nombre y para qué sirve) o **`/`** para buscarlo por lo que quieres hacer: «cifrar», «si», «llamar».
 - **Columna de Servicios:** las peticiones de la colección, filtrables por nombre o ID; clic o arrastrar crea el paso.
 - **Pegar un cURL** sobre el lienzo (Ctrl+V) o en «＋ Añadir paso» crea un Servicio con esa petición.
-- **Entrada siempre a la vista**, con **escenarios** (código y nombre) que cambian los valores de un clic; se oculta con ▾.
+- **El lienzo primero:** una sola barra (lo ocasional está en **⋯**), el explorador es un **riel** que se abre encima del lienzo (Ctrl+B) y el panel de un paso sólo sale al elegirlo (se cierra con Esc).
+- **Entrada en «▶ Ejecutar ▾»:** las entradas guardadas (código y nombre) cambian los valores de un clic.
+- **Panel de servicio:** **«Datos que recibe»** muestra una fila por variable de la petición, con su valor y de dónde sale, y avisa si **falta** alguna. Query, Headers y Body muestran lo que ya trae la petición y lo que cambias sólo en ese paso. En «Resultado» se ve qué campos usan otros pasos.
 - **Condiciones legibles:** «Si `entrada.monto` *Menor o igual que (LTE)* `5000` Y si…», con varias reglas Y/O; tras ejecutar, cada regla dice su valor y si se cumple.
 - **Mapeo sin errores:** clic en un campo de la respuesta copia su `{{ruta}}`; al pegarla en otro paso se ve su valor debajo; escribir `entrada.` autocompleta los campos.
 - **Buscador del lienzo**, **nodos redimensionables** y **respuesta recortada** bajo cada paso (sólo los campos que usa alguien).

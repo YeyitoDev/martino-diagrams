@@ -111,7 +111,7 @@ pub fn ScenarioView() -> impl IntoView {
             for (j, (to, text, port)) in ex.iter().cloned().enumerate() {
                 tags.push(view! {
                     <button class=format!("sexit p-{port}") style=format!("left:{}px;top:{}px;width:{CARD_W}px", x(i), rail_y + 28.0 + j as f64 * EXIT_H) title=text.clone()
-                        on:click=move |_| { ed.sel.set(Some(to.clone())); ed.insp.set(true) }>{text.clone()}</button>
+                        on:click=move |_| { ed.sel.set(Some(to.clone())) }>{text.clone()}</button>
                 }.into_any());
             }
         }
@@ -122,7 +122,7 @@ pub fn ScenarioView() -> impl IntoView {
             view! {
                 <div class=format!("scard card k-{} {state}", n.kind) class:sel=move || ed.sel.get().as_deref() == Some(id_sel.as_str())
                     style=format!("left:{}px;top:{}px;width:{CARD_W}px;height:{CARD_H}px", x(i), y(n)) title=n.desc.clone()
-                    on:click=move |_| { ed.sel.set(Some(id.clone())); ed.insp.set(true) }>
+                    on:click=move |_| { ed.sel.set(Some(id.clone())) }>
                     <div class="hd"><span class="snum">{i + 1}</span><span class="fn-id">{node_code(&f, n)}</span><span class=format!("kshape k-{}", n.kind)></span><span class="muted">{label(&n.kind)}</span></div>
                     <div class="nm">{name(n)}</div>
                     <div class="say">{if n.desc.is_empty() { sentence(&f, n) } else { n.desc.clone() }}</div>

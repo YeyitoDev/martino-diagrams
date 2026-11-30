@@ -5,8 +5,9 @@ use leptos::prelude::*;
 use martino_core::flow::{is_annotation, RefCtx};
 use martino_core::interp::{leaf_paths, segments, value_to_text, Seg, DYNAMIC_VARS};
 use martino_core::model::Pair;
+use martino_core::service::saved_vars;
 use martino_core::vars::{classify, VarSource};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
@@ -23,8 +24,11 @@ pub fn copy(text: &str) {
 
 /// Claves de los nodos del flujo abierto (para colorear `{{clave.x}}`).
 fn flow_keys() -> Vec<String> {
-    // Claves de nodos y Variables del flujo: las dos se resuelven dentro del flujo.
-    app().flow_ctx.with(|f| f.as_ref().map(|(f, _)| f.keys().into_iter().chain(f.vars.iter().filter(|p| p.enabled).map(|p| p.name.clone())).collect()).unwrap_or_default())
+    // Claves de nodos, Variables del flujo y las que dejan los pasos: todas se resuelven dentro del flujo.
+    app().flow_ctx.with(|f| f.as_ref().map(|(f, ..)| {
+        let vars = f.vars.iter().filter(|p| p.enabled).chain(saved_vars(f).map(|x| x.1));
+        f.keys().into_iter().chain(vars.map(|p| p.name.clone())).collect()
+    }).unwrap_or_default())
 }
 
 pub fn var_source(name: &str) -> VarSource {
@@ -41,14 +45,25 @@ pub fn var_value(name: &str) -> Option<(String, VarSource, Vec<VarSource>)> {
     let src = var_source(name);
     if src == VarSource::Flow {
         return a.flow_ctx.with(|f| {
-            let (flow, outs) = f.as_ref()?;
-            let vars = Map::new();
-            let v = RefCtx { flow, outs, vars: &vars }.lookup(name).map(|v| value_to_text(&v)).or_else(|| flow.vars.iter().find(|p| p.name == name).map(|p| p.value.clone()));
+            let (flow, outs, vars) = f.as_ref()?;
+            let v = RefCtx { flow, outs, vars }.lookup(name).map(|v| value_to_text(&v)).or_else(|| flow.vars.iter().find(|p| p.name == name).map(|p| p.value.clone()));
             Some((v.unwrap_or_else(|| "(sin ejecutar todavía)".into()), src, vec![]))
         });
     }
     let bare = name.strip_prefix("process.env.").unwrap_or(name);
     a.vars.with(|t| t.iter().find(|v| v.name == bare).map(|v| (v.value.clone(), v.source, v.shadowed.clone())))
+}
+
+/// Valor de `name` listo para mostrar: las secretas van tapadas y, si no hay valor, dice por qué.
+pub fn var_shown(name: &str) -> String {
+    let a = app();
+    let src = var_source(name);
+    match var_value(name) {
+        Some((v, _, _)) if src == VarSource::Secret && !a.reveal.get() => "•".repeat(v.chars().count().clamp(6, 16)),
+        Some((v, _, _)) => v,
+        None if src == VarSource::Dynamic => "se genera al enviar".into(),
+        None => format!("no existe en «{}»", a.env.get()),
+    }
 }
 
 /// Input o textarea con los `{{…}}` pintados según su origen (capa `.hl-back` detrás).
@@ -175,13 +190,7 @@ pub fn VarTip() -> impl IntoView {
         a.tip.get().map(|t| {
             let info = var_value(&t.name);
             let src = var_source(&t.name);
-            let secret = src == VarSource::Secret;
-            let val = match &info {
-                Some((v, _, _)) if secret && !a.reveal.get() => "•".repeat(v.chars().count().clamp(6, 16)),
-                Some((v, _, _)) => v.clone(),
-                None if src == VarSource::Dynamic => "se genera al enviar".into(),
-                None => format!("no existe en «{}»", a.env.get()),
-            };
+            let val = var_shown(&t.name);
             let shadowed = info.map(|i| i.2).unwrap_or_default();
             view! {
                 <div class="tip" style=format!("left:{}px;top:{}px", t.x, t.y)>
@@ -272,7 +281,7 @@ fn candidates() -> Vec<(String, String, &'static str)> {
     let mut out: Vec<(String, String, &'static str)> = a.vars.with(|t| t.iter().map(|v| (v.name.clone(), if v.source == VarSource::Secret { "••••••".into() } else { v.value.clone() }, v.source.css())).collect());
     out.extend(DYNAMIC_VARS.iter().map(|d| (d.to_string(), "dinámica".into(), "v-dynamic")));
     a.flow_ctx.with(|f| {
-        if let Some((flow, outs)) = f {
+        if let Some((flow, outs, _)) = f {
             for n in flow.nodes.iter().filter(|n| !is_annotation(&n.kind) && !matches!(n.kind.as_str(), "start" | "end")) {
                 let base: Value = match (n.kind.as_str(), outs.get(&n.key)) {
                     ("request", Some(o)) => serde_json::json!({"input": o.input, "response": o.response, "status": o.status}),
