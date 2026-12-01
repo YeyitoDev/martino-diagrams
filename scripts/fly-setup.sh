@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prepara Martino en Fly una sola vez, desde una máquina con sesión en Fly:
 #   curl -fsSL https://raw.githubusercontent.com/YeyitoDev/martino-diagrams/master/scripts/fly-setup.sh | bash
-# Crea la app y el volumen, genera la llave de acceso, y deja el token de despliegue como secreto
+# Crea la app y el volumen, y deja el token de despliegue como secreto
 # del repo (si `gh` tiene sesión) para que el CI despliegue en cada push a master.
 set -euo pipefail
 APP="${APP:-martino}"
@@ -18,12 +18,6 @@ if ! "$FLY" volumes list -a "$APP" 2>/dev/null | grep -q martino_data; then
   "$FLY" volumes create martino_data --region "$REGION" --size 1 -a "$APP" -y
 fi
 
-KEY=""
-if ! "$FLY" secrets list -a "$APP" 2>/dev/null | grep -q MARTINO_PUBLIC_KEY; then
-  KEY="$(openssl rand -hex 16)"
-  "$FLY" secrets set "MARTINO_PUBLIC_KEY=$KEY" -a "$APP" --stage >/dev/null
-fi
-
 TOKEN="$("$FLY" tokens create deploy -a "$APP" -x 8760h)"
 if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
   printf '%s' "$TOKEN" | gh secret set FLY_API_TOKEN -R "$REPO"
@@ -35,10 +29,4 @@ else
   echo "$TOKEN"
 fi
 
-if [ -n "$KEY" ]; then
-  echo
-  echo "🔑 Tu enlace (guárdalo en tu gestor de contraseñas; no se vuelve a mostrar):"
-  echo "   https://$APP.fly.dev/?key=$KEY"
-else
-  echo "La llave ya existía; para cambiarla: fly secrets set MARTINO_PUBLIC_KEY=\$(openssl rand -hex 16) -a $APP"
-fi
+echo "Tu Martino, abierto sin llave: https://$APP.fly.dev"
