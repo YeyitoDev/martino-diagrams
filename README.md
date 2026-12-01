@@ -298,7 +298,7 @@ Para usarlo desde otro equipo existe el **modo público**: acepta peticiones que
 ```
 
 > ⚠️ **No lo expongas a internet sin llave:** Martino puede leer y escribir archivos de su carpeta y hacer
-> peticiones a cualquier URL. Para un servidor en la nube usa el modo de [Fly](#en-fly-internet-con-llave), que exige la llave siempre.
+> peticiones a cualquier URL. Para un servidor abierto en la nube usa el modo de [Fly](#en-fly-internet-sin-llave), que limita a qué sitios se puede llamar.
 
 ### En una Mac (servicio permanente + Tailscale)
 
@@ -323,11 +323,14 @@ launchctl bootout gui/$(id -u)/dev.martino && rm ~/Library/LaunchAgents/dev.mart
 tailscale serve --https=4400 off
 ```
 
-### En Fly (internet, con llave)
+### En Fly (internet, sin llave)
 
-Martino también corre en [Fly.io](https://fly.io) como `https://martino.fly.dev`, **siempre con llave**:
+Martino también corre en [Fly.io](https://fly.io) como [`https://martino.fly.dev`](https://martino.fly.dev), **abierto y sin llave**:
 
-- `MARTINO_BIND=0.0.0.0` sólo funciona en modo público, y **entonces la llave se pide a todo el mundo**, también a quien diga ser `127.0.0.1`.
+> ⚠️ Cualquiera puede ver, editar y borrar lo que hay ahí, y **los cambios quedan guardados**. No pongas secretos ni datos reales.
+
+- `MARTINO_DEMO=1` quita la llave, pero **sólo deja llamar a los sitios de `MARTINO_ALLOWED_HOSTS`**, también al seguir redirecciones. Si esa lista está vacía, Martino no arranca.
+- Para volver a pedir la llave, quita esas dos variables de `fly.toml` y define `MARTINO_PUBLIC_KEY` con `fly secrets set`. Con `MARTINO_BIND=0.0.0.0` la llave se pide también a quien diga ser `127.0.0.1`.
 - `MARTINO_PUBLIC_HOST` acepta sólo tu dominio exacto.
 - Los datos viven en un volumen (`/data`); la primera vez se llena con las colecciones y flujos de ejemplo.
 
@@ -337,14 +340,11 @@ Una sola vez, desde una terminal con sesión en Fly (`fly auth login`) y en GitH
 curl -fsSL https://raw.githubusercontent.com/YeyitoDev/martino-diagrams/master/scripts/fly-setup.sh | bash
 ```
 
-[`scripts/fly-setup.sh`](scripts/fly-setup.sh) crea la app y el volumen, genera la llave, guarda el token de despliegue como secreto `FLY_API_TOKEN` del repo y te muestra tu enlace `https://martino.fly.dev/?key=…`. Desde ahí, **cada push a `master` se despliega solo**: el workflow [`deploy.yml`](.github/workflows/deploy.yml) compila, corre las pruebas y despliega. Archivos: [`fly.toml`](fly.toml), [`deploy/`](deploy).
+[`scripts/fly-setup.sh`](scripts/fly-setup.sh) crea la app y el volumen, guarda el token de despliegue como secreto `FLY_API_TOKEN` del repo y te muestra tu enlace. Desde ahí, **cada push a `master` se despliega solo**: el workflow [`deploy.yml`](.github/workflows/deploy.yml) compila, corre las pruebas y despliega. Archivos: [`fly.toml`](fly.toml), [`deploy/`](deploy).
 
-### Demo abierta en Fly (sin llave)
+### Demo en Fly que se reinicia
 
-[`https://martino-demo.fly.dev`](https://martino-demo.fly.dev) es una copia para probar sin pedir nada: entra cualquiera, sin llave.
-Para que no sea un proxy abierto, `MARTINO_DEMO=1` **sólo deja llamar a los hosts de `MARTINO_ALLOWED_HOSTS`**
-(las APIs de prueba de los ejemplos), también al seguir redirecciones, y Martino no arranca en demo si esa lista está vacía.
-No tiene volumen: lo que cambien los visitantes se borra cuando la máquina se reinicia. Config: [`fly.demo.toml`](fly.demo.toml);
+[`https://martino-demo.fly.dev`](https://martino-demo.fly.dev) funciona igual, también sin llave, pero **no tiene volumen**: lo que cambien los visitantes se borra cuando la máquina se reinicia. Config: [`fly.demo.toml`](fly.demo.toml);
 se despliega en el mismo workflow si existe el secreto `FLY_DEMO_API_TOKEN` (`fly tokens create deploy -a martino-demo`).
 
 ### A mano (cualquier sistema)

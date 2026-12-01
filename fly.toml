@@ -1,4 +1,6 @@
-# Martino en Fly: público, pero sólo se entra con la llave (MARTINO_PUBLIC_KEY, secreto de Fly).
+# Martino en Fly SIN llave: cualquiera entra, ve y edita lo que hay en el volumen (no guardes secretos aquí),
+# pero sólo se puede llamar a los sitios de MARTINO_ALLOWED_HOSTS.
+# Para volver a pedir la llave: quita MARTINO_DEMO y MARTINO_ALLOWED_HOSTS, y define el secreto MARTINO_PUBLIC_KEY.
 app = "martino"
 primary_region = "gru"
 
@@ -6,9 +8,10 @@ primary_region = "gru"
   dockerfile = "deploy/Dockerfile"
 
 [env]
-  # Escucha fuera de la máquina; con esto la llave se pide siempre (ver crates/server/src/lib.rs).
   MARTINO_BIND = "0.0.0.0"
   MARTINO_PUBLIC_HOST = "martino.fly.dev"
+  MARTINO_DEMO = "1"
+  MARTINO_ALLOWED_HOSTS = "httpbin.org,jsonplaceholder.typicode.com,dummyjson.com,pokeapi.co,api.open-meteo.com,open.er-api.com"
 
 [[mounts]]
   source = "martino_data"
