@@ -1,13 +1,29 @@
 # Al subir un tag v* (p. ej. `git tag v0.1.0 && git push --tags`) compila Martino con la UI
-# embebida para Mac (universal) y Windows, y publica los ejecutables en el Release del tag.
+# embebida para Mac (universal) y Windows, y publica los ejecutables en el Release del tag con lo que
+# permite verificarlos: huella SHA-256, constancia de compilación de GitHub y lista de componentes (SBOM).
+# Si una librería tiene una falla conocida (cargo audit), no se publica nada.
+# A mano (workflow_dispatch) hace todo igual pero no publica: sirve para probar el workflow.
 name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: write
+  id-token: write      # constancia de compilación (attestation)
+  attestations: write
 jobs:
+  auditoria:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Librerías sin fallas conocidas (RustSec)
+        run: cargo audit
   build:
+    needs: auditoria
     strategy:
       matrix:
         include:
@@ -40,6 +56,43 @@ jobs:
         run: |
           cargo build --release -p martino --target x86_64-pc-windows-msvc
           cp target/x86_64-pc-windows-msvc/release/martino.exe ${{ matrix.asset }}
-      - uses: softprops/action-gh-release@v2
+      - name: Huella SHA-256
+        shell: bash
+        run: |
+          if command -v sha256sum >/dev/null; then sha256sum ${{ matrix.asset }}; else shasum -a 256 ${{ matrix.asset }}; fi > ${{ matrix.asset }}.sha256
+          cat ${{ matrix.asset }}.sha256
+      - name: Constancia de que lo compiló este workflow
+        uses: actions/attest-build-provenance@v4
         with:
-          files: ${{ matrix.asset }}
+          subject-path: ${{ matrix.asset }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}*
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: |
+            ${{ matrix.asset }}
+            ${{ matrix.asset }}.sha256
+  sbom:
+    needs: auditoria
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lista de componentes (SPDX, desde Cargo.lock)
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: martino.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: martino.spdx.json
+          path: martino.spdx.json
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: martino.spdx.json

@@ -21,15 +21,15 @@ rquickjs = "0.9"
 base64 = "0.22"
 flate2 = "1"
 uuid = { version = "1", features = ["v4"] }
-rand = "0.8"
+rand = "0.10"
 chrono = "0.4"
-rsa = { version = "0.9", features = ["sha2", "pem"] }
+rsa = { version = "0.10", features = ["pkcs1v15"] }
 aes-gcm = "0.10"
 aes = "0.8"
 aes-kw = { version = "0.2", features = ["alloc"] }
-hmac = "0.12"
-sha2 = "0.10"
-sha1 = "0.10"
+hmac = "0.13"
+sha2 = "0.11"
+sha1 = "0.11"
 cbc = { version = "0.1", features = ["alloc"] }
 
 [dev-dependencies]

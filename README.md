@@ -57,6 +57,16 @@ Cada versión publica los ejecutables en **[Releases](https://github.com/YeyitoD
 | macOS (Apple Silicon e Intel) | `martino-mac` | Binario universal, 31 MB |
 | Windows 10/11 | `martino-windows.exe` | 15 MB |
 
+**Comprobar que el archivo es el original** (desde v0.2.1). Cada ejecutable viene con su huella `.sha256` y con una constancia de GitHub de que lo compiló el workflow [`release.yml`](.github/workflows/release.yml) desde este repositorio. La versión trae también `martino.spdx.json`, la lista de librerías que incluye.
+
+```bash
+gh attestation verify martino-windows.exe -R YeyitoDev/martino-diagrams   # «Verification succeeded!»
+certutil -hashfile martino-windows.exe SHA256        # Windows: compárala con martino-windows.exe.sha256
+shasum -a 256 -c martino-mac.sha256                  # Mac: «martino-mac: OK»
+```
+
+Antes de publicar, `cargo audit` revisa que ninguna librería tenga fallas conocidas (RustSec); también corre en cada PR.
+
 **Primera vez en Mac:** el ejecutable no está firmado por Apple. Dale permiso así:
 
 ```bash
@@ -371,7 +381,7 @@ cargo test                                 # núcleo + servidor
 ```
 
 
-**Publicar una versión:** `git tag v0.2.0 && git push --tags`. El workflow [`release.yml`](.github/workflows/release.yml) compila Mac (universal) y Windows, y sube los ejecutables al Release.
+**Publicar una versión:** `git tag v0.2.0 && git push --tags`. El workflow [`release.yml`](.github/workflows/release.yml) revisa las librerías con `cargo audit`, compila Mac (universal) y Windows, y sube al Release los ejecutables, sus huellas `.sha256` y la lista de componentes `martino.spdx.json`, además de registrar la constancia de compilación. Para probarlo sin publicar: `gh workflow run release --ref <rama>`.
 
 ---
 

@@ -4,7 +4,7 @@ use base64::Engine;
 use martino_core::flow::{check, split_assert};
 use martino_core::interp::{get_path, interpolate, set_path, var_names, DYNAMIC_VARS};
 use martino_core::model::{Pair, Request, SentRequest};
-use rand::Rng;
+use rand::RngExt;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::RwLock;
@@ -63,19 +63,19 @@ pub struct Overrides {
 }
 
 pub fn dynamic(name: &str) -> Option<String> {
-    let mut r = rand::thread_rng();
+    let mut r = rand::rng();
     let alnum = |n: usize, r: &mut rand::rngs::ThreadRng| -> String {
-        (0..n).map(|_| r.sample(rand::distributions::Alphanumeric) as char).collect()
+        (0..n).map(|_| r.sample(rand::distr::Alphanumeric) as char).collect()
     };
     Some(match name {
         "$guid" | "$randomUUID" => uuid::Uuid::new_v4().to_string(),
         "$timestamp" => chrono::Utc::now().timestamp().to_string(),
         "$isoTimestamp" => chrono::Utc::now().to_rfc3339(),
-        "$randomInt" => r.gen_range(0..1000).to_string(),
+        "$randomInt" => r.random_range(0..1000).to_string(),
         "$randomEmail" => format!("{}@example.com", alnum(8, &mut r).to_lowercase()),
-        "$randomFirstName" => ["Ana", "Luis", "María", "Jorge", "Rosa", "Diego"][r.gen_range(0..6)].into(),
-        "$randomLastName" => ["Quispe", "García", "Rojas", "Flores", "Torres", "Díaz"][r.gen_range(0..6)].into(),
-        "$randomBoolean" => r.gen_bool(0.5).to_string(),
+        "$randomFirstName" => ["Ana", "Luis", "María", "Jorge", "Rosa", "Diego"][r.random_range(0..6)].into(),
+        "$randomLastName" => ["Quispe", "García", "Rojas", "Flores", "Torres", "Díaz"][r.random_range(0..6)].into(),
+        "$randomBoolean" => r.random_bool(0.5).to_string(),
         "$randomAlphaNumeric" => alnum(1, &mut r),
         _ => return None,
     })
