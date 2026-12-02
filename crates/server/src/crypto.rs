@@ -5,10 +5,10 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 use hmac::{Hmac, Mac};
 use martino_core::crypto::CryptoSpec;
-use rand::RngCore;
+use rand::Rng;
 use rsa::pkcs1::{DecodeRsaPrivateKey, DecodeRsaPublicKey};
 use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey, LineEnding};
-use rsa::{Oaep, Pkcs1v15Sign, Pss, RsaPrivateKey, RsaPublicKey};
+use rsa::{Oaep, Pkcs1v15Sign, PrivateKey, PublicKey, Pss};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256, Sha512};
 
@@ -52,7 +52,7 @@ fn decode(s: &str, out: &str) -> R<Vec<u8>> {
 
 fn random(n: usize) -> Vec<u8> {
     let mut v = vec![0u8; n];
-    rand::thread_rng().fill_bytes(&mut v);
+    rand::rng().fill_bytes(&mut v);
     v
 }
 
@@ -79,32 +79,39 @@ fn pem(s: &str) -> String {
     s.trim().replace("\\n", "\n")
 }
 
-fn rsa_private(s: &str) -> R<RsaPrivateKey> {
+fn rsa_private(s: &str) -> R<PrivateKey> {
     let p = pem(s);
-    RsaPrivateKey::from_pkcs8_pem(&p).or_else(|_| RsaPrivateKey::from_pkcs1_pem(&p)).map_err(|_| "La llave no es una privada RSA en PEM (PKCS#8 o PKCS#1)".into())
+    PrivateKey::from_pkcs8_pem(&p).or_else(|_| PrivateKey::from_pkcs1_pem(&p)).map_err(|_| "La llave no es una privada RSA en PEM (PKCS#8 o PKCS#1)".into())
 }
 
 /// Pública en PEM; si llega la privada, se usa su parte pública.
-fn rsa_public(s: &str) -> R<RsaPublicKey> {
+fn rsa_public(s: &str) -> R<PublicKey> {
     let p = pem(s);
-    RsaPublicKey::from_public_key_pem(&p)
-        .or_else(|_| RsaPublicKey::from_pkcs1_pem(&p))
-        .or_else(|_| rsa_private(&p).map(|k| RsaPublicKey::from(&k)).map_err(|_| ()))
+    PublicKey::from_public_key_pem(&p)
+        .or_else(|_| PublicKey::from_pkcs1_pem(&p))
+        .or_else(|_| rsa_private(&p).map(|k| PublicKey::from(&k)).map_err(|_| ()))
         .map_err(|_| "La llave no es una pública RSA en PEM".into())
 }
 
-fn oaep(hash: &str) -> Oaep {
-    if hash == "SHA-1" || hash == "RSA-OAEP" {
-        Oaep::new::<sha1::Sha1>()
-    } else {
-        Oaep::new::<Sha256>()
-    }
+/// RSA-OAEP con SHA-1 (`RSA-OAEP`, `SHA-1`) o SHA-256 (lo demás).
+fn sha1_oaep(alg: &str) -> bool {
+    alg == "SHA-1" || alg == "RSA-OAEP"
+}
+
+fn oaep_encrypt(k: &PublicKey, alg: &str, msg: &[u8]) -> rsa::Result<Vec<u8>> {
+    let rng = &mut rand::rng();
+    if sha1_oaep(alg) { k.encrypt(rng, Oaep::<sha1::Sha1>::new(), msg) } else { k.encrypt(rng, Oaep::<Sha256>::new(), msg) }
+}
+
+/// Descifra con cegado (blinding): rsa 0.10 usa el azar del sistema y así no filtra la llave por tiempos.
+fn oaep_decrypt(k: &PrivateKey, alg: &str, ct: &[u8]) -> rsa::Result<Vec<u8>> {
+    if sha1_oaep(alg) { k.decrypt(Oaep::<sha1::Sha1>::new(), ct) } else { k.decrypt(Oaep::<Sha256>::new(), ct) }
 }
 
 fn hmac_sha(alg: &str, key: &[u8], parts: &[&[u8]]) -> Vec<u8> {
     macro_rules! go {
         ($h:ty) => {{
-            let mut m = <Hmac<$h> as Mac>::new_from_slice(key).expect("HMAC acepta cualquier largo");
+            let mut m = <Hmac<$h> as hmac::KeyInit>::new_from_slice(key).expect("HMAC acepta cualquier largo");
             parts.iter().for_each(|p| m.update(p));
             m.finalize().into_bytes().to_vec()
         }};
@@ -160,7 +167,7 @@ fn jwe_encrypt(s: &CryptoSpec, msg: &[u8]) -> R<String> {
     let protected = b64u(h.to_string().as_bytes());
     let cek = if s.alg == "dir" { sym_key(&s.key, 32)? } else { random(32) };
     let ek = match s.alg.as_str() {
-        "RSA-OAEP-256" | "RSA-OAEP" => rsa_public(&s.key)?.encrypt(&mut rand::thread_rng(), oaep(&s.alg), &cek).map_err(|e| e.to_string())?,
+        "RSA-OAEP-256" | "RSA-OAEP" => oaep_encrypt(&rsa_public(&s.key)?, &s.alg, &cek).map_err(|e| e.to_string())?,
         "A256KW" => aes_kw::KekAes256::try_from(sym_key(&s.key, 32)?.as_slice()).map_err(|e| e.to_string())?.wrap_vec(&cek).map_err(|e| e.to_string())?,
         "dir" => vec![],
         a => return Err(format!("JWE: alg «{a}» no soportado")),
@@ -193,7 +200,7 @@ fn jwe_decrypt(s: &CryptoSpec, token: &str) -> R<Vec<u8>> {
     let (alg, enc) = (h["alg"].as_str().unwrap_or(""), h["enc"].as_str().unwrap_or(""));
     let ek = unb64(p[1])?;
     let cek = match alg {
-        "RSA-OAEP-256" | "RSA-OAEP" => rsa_private(&s.key)?.decrypt(oaep(alg), &ek).map_err(|_| "JWE: la llave privada no corresponde")?,
+        "RSA-OAEP-256" | "RSA-OAEP" => oaep_decrypt(&rsa_private(&s.key)?, alg, &ek).map_err(|_| "JWE: la llave privada no corresponde")?,
         "A256KW" => aes_kw::KekAes256::try_from(sym_key(&s.key, 32)?.as_slice()).map_err(|e| e.to_string())?.unwrap_vec(&ek).map_err(|_| "JWE: la llave no corresponde")?,
         "dir" => sym_key(&s.key, 32)?,
         a => return Err(format!("JWE: alg «{a}» no soportado")),
@@ -222,7 +229,7 @@ fn jws_sig(alg: &str, key: &str, input: &[u8]) -> R<Vec<u8>> {
     match alg {
         "HS256" => Ok(hmac_sha("256", key.as_bytes(), &[input])),
         "RS256" => rsa_private(key)?.sign(Pkcs1v15Sign::new::<Sha256>(), &hashed).map_err(|e| e.to_string()),
-        "PS256" => rsa_private(key)?.sign_with_rng(&mut rand::thread_rng(), Pss::new::<Sha256>(), &hashed).map_err(|e| e.to_string()),
+        "PS256" => rsa_private(key)?.sign(Pss::<Sha256>::new(), &hashed).map_err(|e| e.to_string()),
         a => Err(format!("JWS: alg «{a}» no soportado")),
     }
 }
@@ -239,7 +246,7 @@ fn jws_verify(key: &str, token: &str) -> R<Vec<u8>> {
     let ok = match h["alg"].as_str().unwrap_or("") {
         "HS256" => same(&hmac_sha("256", key.as_bytes(), &[input.as_bytes()]), &sig),
         "RS256" => rsa_public(key)?.verify(Pkcs1v15Sign::new::<Sha256>(), &hashed, &sig).is_ok(),
-        "PS256" => rsa_public(key)?.verify(Pss::new::<Sha256>(), &hashed, &sig).is_ok(),
+        "PS256" => rsa_public(key)?.verify(Pss::<Sha256>::new(), &hashed, &sig).is_ok(),
         a => return Err(format!("JWS: alg «{a}» no soportado")),
     };
     if !ok {
@@ -294,10 +301,10 @@ pub fn run(s: &CryptoSpec, input: &str) -> R<Value> {
             plain(cbc_decrypt(&sym_key(&s.key, 32)?, &b[..16], &b[16..])?)
         }
         ("rsa-oaep", "encrypt") => txt(encode(
-            &rsa_public(&s.key)?.encrypt(&mut rand::thread_rng(), oaep(&s.alg), msg).map_err(|e| format!("RSA: {e} (¿el texto es muy largo para la llave?)"))?,
+            &oaep_encrypt(&rsa_public(&s.key)?, &s.alg, msg).map_err(|e| format!("RSA: {e} (¿el texto es muy largo para la llave?)"))?,
             &s.output,
         )),
-        ("rsa-oaep", "decrypt") => plain(rsa_private(&s.key)?.decrypt(oaep(&s.alg), &decode(input, &s.output)?).map_err(|_| "RSA: la llave privada no corresponde")?),
+        ("rsa-oaep", "decrypt") => plain(oaep_decrypt(&rsa_private(&s.key)?, &s.alg, &decode(input, &s.output)?).map_err(|_| "RSA: la llave privada no corresponde")?),
         ("hmac", "sign") => txt(encode(&hmac_sha(&s.alg, s.key.as_bytes(), &[msg]), &s.output)),
         ("hmac", "verify") => {
             let want = hmac_sha(&s.alg, s.key.as_bytes(), &[msg]);
@@ -320,9 +327,9 @@ pub fn keygen(kind: &str, bits: usize) -> R<Value> {
     if kind == "aes" {
         return Ok(json!({"key": STANDARD.encode(random(32))}));
     }
-    let k = RsaPrivateKey::new(&mut rand::thread_rng(), bits).map_err(|e| e.to_string())?;
+    let k = PrivateKey::new(&mut rand::rng(), bits).map_err(|e| e.to_string())?;
     let private = k.to_pkcs8_pem(LineEnding::LF).map_err(|e| e.to_string())?.to_string();
-    let public = RsaPublicKey::from(&k).to_public_key_pem(LineEnding::LF).map_err(|e| e.to_string())?;
+    let public = PublicKey::from(&k).to_public_key_pem(LineEnding::LF).map_err(|e| e.to_string())?;
     Ok(json!({"public": public, "private": private}))
 }
 
