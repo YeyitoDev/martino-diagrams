@@ -54,8 +54,8 @@ Cada versión publica los ejecutables en **[Releases](https://github.com/YeyitoD
 
 | Sistema | Archivo | Nota |
 |---|---|---|
-| macOS (Apple Silicon e Intel) | `martino-mac` | Binario universal, 27 MB |
-| Windows 10/11 | `martino-windows.exe` | 12 MB |
+| macOS (Apple Silicon e Intel) | `martino-mac` | Binario universal, 31 MB |
+| Windows 10/11 | `martino-windows.exe` | 15 MB |
 
 **Primera vez en Mac:** el ejecutable no está firmado por Apple. Dale permiso así:
 
