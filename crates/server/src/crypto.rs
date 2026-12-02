@@ -380,3 +380,65 @@ mod tests {
         assert_eq!(unb64("+w==").unwrap(), unb64("-w").unwrap());
     }
 }
+
+/// Lo que generó la versión anterior (rsa 0.9) se tiene que seguir leyendo igual: firmas, RSA-OAEP y JWE
+/// de otros sistemas. La llave es sólo de prueba.
+#[cfg(test)]
+mod compatibilidad {
+    use super::*;
+
+    const PRIVADA: &str = "-----BEGIN PRIVATE KEY-----
+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDURi9LeyW6fEcQ
+3hOowokARYIejjGfp7C57YVCx6f3ek+Ecr5IrAAvmwaXDmx9R7y7LU3Tty9IajW3
+vPLtVTkMl/IkSnBTgqcBhDd/FshRpHui88ywWtFoJ6LeZiXbumCs/ghbPcfdL2+b
+ZAHskWJNyYJb/SozVrPHOB3knctK8EXxS7QOXrIMv9eKhYtYS3aczJUCrRI0VQPa
+omhb/0LWiJeSOIpA8tGqh7emcRfMOLBBM6a8yRvRu0fZuxHwgYhQhYpEfWklcNhC
+YWpqogH300IDsnwf4r/v2oflFmH5oLlEDRL1aggTKeVMjLF7ohnDUPui5sM55SKl
+HBt8PoSHAgMBAAECggEAZCSwT0XLqMzUogqC78zG4U/pcQzYMF/mKfD6O2UBwuj6
+9ptDVfl/JPZYB4+QcxIS4aMf4k+7iMhCi2oimQDppx1P6PsNPviWXUrI+7X9zzZv
+9ZJa8KAHxsFcPtul5KFq1nIJ8zGURq8IUiC+H6L+43+7djZbYFj4+3Vn9ODUdYdE
+a/LQ7lS+18guQPergmSa7jMkf/UiEEI+QGNpkF19vnGxvLnQ/2jcywenreAQFTom
+bcQbieMXUa0TOIq2S0KXqN52YjAxk8RiunR2Mu7aRaiLhxY3w5KDSgrV7gNEvNzu
+iTx6RyA0rvjDSijvIi9+oLFUsZDLY4EkJDkVZDyfkQKBgQDXA8aqYlxqrwur6a8B
+ZZwvEz6CG0M3HNoZKvCMHXeQYmfRX+qrmOdYTxdJEfabKKFK2LnVDQ1kQX4rLk3y
+42PjIj9BkOy9d1suiIHJNDAmocx1KR/LEND3fhubshy7c5Ea7Yv8XTGDqAzUvxOy
+XYv0sH/ZhvzYLkzO4Zp8l03ZYwKBgQD8vKyXmPv1sCWwP0z4t4PdaiPiwU/n/zeh
+J6yceUrjWwtcV4jbyAouQj9xGdqzTyq7kfQ8YdSDitZANd4rRc9GqT9ieteyt+Nu
+v8rKu8KTk98DcDor9+qYVUc6SerW9dwfQW5+17lfJhioVVUmcCb/ACu4nWZspA7V
+QEZ4x2njjQKBgBX9xeEBZHBo7OmtYf/jk6Dg+AC4pxxI8Cmo0aeTD/qNhg7NH6Rj
+ZC4NENWhZ7ag5jZQilk3F4qMhEoIV2KjTUEa7JtZJk2Omp3cymF42//nhpDpHt5X
+HvhhRpObGQM3I708VJgANCNCGeXckTgqBzmEn97wxoWZ3rM+Md3SX9z/AoGAZcku
+0Vchkk9Avnyf6UMvbkrC7R3hqpOUueiakeIfkPUn3Ca8zZcA0qSHnGtHMxPdJ/Ge
+JXtY9SlDJFUNhuv0kIa1KlpC6I06oW3IpGF9+aWCGYZnRzHvXy5pI0aFt9EIt+XI
+NHl5BKL5J0JGqtZcPjK5aP6rM3HXL3dVamsVcDkCgYEAx7kzvD3S0RNkUmmojZu0
+QdGvVsXrr7unH6aKIuk1GeuHt9zOAVoPAvrMuVdgT5Q5FX/HWZfzvgwr42tASkZE
+p5QIJlKyWnyhNX1cVP9soOilE60qz8H8K/nd6Du1EC8oDV3BCe3bTAZK7kIoYYOV
+QkQ6FeLP9oNxHIBBEGWgiIE=
+-----END PRIVATE KEY-----";
+    const PUBLICA: &str = "-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1EYvS3slunxHEN4TqMKJ
+AEWCHo4xn6ewue2FQsen93pPhHK+SKwAL5sGlw5sfUe8uy1N07cvSGo1t7zy7VU5
+DJfyJEpwU4KnAYQ3fxbIUaR7ovPMsFrRaCei3mYl27pgrP4IWz3H3S9vm2QB7JFi
+TcmCW/0qM1azxzgd5J3LSvBF8Uu0Dl6yDL/XioWLWEt2nMyVAq0SNFUD2qJoW/9C
+1oiXkjiKQPLRqoe3pnEXzDiwQTOmvMkb0btH2bsR8IGIUIWKRH1pJXDYQmFqaqIB
+99NCA7J8H+K/79qH5RZh+aC5RA0S9WoIEynlTIyxe6IZw1D7oubDOeUipRwbfD6E
+hwIDAQAB
+-----END PUBLIC KEY-----";
+
+    fn spec(format: &str, op: &str, alg: &str, key: &str) -> CryptoSpec {
+        CryptoSpec { format: format.into(), op: op.into(), alg: alg.into(), key: key.into(), output: "base64".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn lee_lo_que_genero_rsa_09() {
+        // RS256 es determinista: la misma llave y el mismo texto dan la misma firma.
+        assert_eq!(run(&spec("jws", "sign", "RS256", PRIVADA), r#"{"a":1}"#).unwrap(), json!("eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJhIjoxfQ.jLMNhrL93HmYNCzyM88bxNSXxCIua0sReKA5K6RYi2_y3tpurdYZmBWI2bzOpyJV5qbGU2p4CBp2gUDiTKpSvMA4zVcUbIgrpajqlMdVL4ZUPtMuhvzF6tZlLqcckGp_zLr66z4YlKm9kB0ACRbF0VFMA9ewKNLDzjOvc-huROfTfwhzXGGhmuerrBWywUdueC3WOoFUWAEV2863S_ElRcs01zq6A4YOFmD-LF0X0-aADgE3eDfkGwKZUXuajHijpvJITntgE9IGhwfjk4GYZV75gUumXfvZixdxkr70V4CNwX1gTgCJbbKSWmXGyrPYbhHps-A2jDpD4SlUNcpRgQ"));
+        for (alg, token) in [("RS256", "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJhIjoxfQ.jLMNhrL93HmYNCzyM88bxNSXxCIua0sReKA5K6RYi2_y3tpurdYZmBWI2bzOpyJV5qbGU2p4CBp2gUDiTKpSvMA4zVcUbIgrpajqlMdVL4ZUPtMuhvzF6tZlLqcckGp_zLr66z4YlKm9kB0ACRbF0VFMA9ewKNLDzjOvc-huROfTfwhzXGGhmuerrBWywUdueC3WOoFUWAEV2863S_ElRcs01zq6A4YOFmD-LF0X0-aADgE3eDfkGwKZUXuajHijpvJITntgE9IGhwfjk4GYZV75gUumXfvZixdxkr70V4CNwX1gTgCJbbKSWmXGyrPYbhHps-A2jDpD4SlUNcpRgQ"), ("PS256", "eyJhbGciOiJQUzI1NiIsInR5cCI6IkpXVCJ9.eyJhIjoxfQ.BU-EIuktxj5e7GC_S-bo-p6tO58g1ob2eXeB3o74L3V62Wdwt847k4wJcinkPrmydzyAxFK1muR26IPoHl95Z3s6Jdq8P0eA1Txmq_ZJY-NNNM95wP6-biX9BhrOVDMN4gz_1ENST0q1drAfidVpjIF2QKElDxe4rgUuFFZ3TDgt4y7rkU-Eqvb-_ROfzyIYfSGup2fRLft82LJsaN3Cm9gtzQvJ17aiY6uGh515GshHniPm-2ssZSO4ak8XwfT3u_EP7pFntXbG2SHiy1AjdYN0IMFEnIGcDzH1Lyxdwm_RIQlnGJRTgRfwL1B4Vt-V28vPg3-BCAkKi5-Qb3nJBQ")] {
+            assert_eq!(run(&spec("jws", "verify", "", PUBLICA), token).unwrap(), json!({"a": 1}), "{alg}");
+        }
+        for (alg, c) in [("SHA-256", "eC+FfXH7asrquFdaw94iGwFYz6WWTTrERMEf47hCo74wAjfkKMSMzKmQn8x9f1nfeq4ybU8t1paoHpa4WHAnDwq4zIHqMeWGEvzbL38ywIRz+j/8P92Zj2GfoGEYK/tNIB1KX8HjkQe1MhPJjpAtnOgIz91HP+hZUvJ0rdV2HZML0/GfMNh3wXX6vLmOi4IJ+HDTD2Ux7pKFmQeVb/giEquyYtFw320eHwBv+tiPD0r3ZU2AquNkil78dlq6Ked8LPjEB2ocultVTeQIV/QTqy3NdutpwPh9AmU4tMLvnLHhbTrCVGj5dFPtLWNAylHF5ZCf+3HWzwtHXNRlHAWE4w=="), ("SHA-1", "ot3g4PcVo3fUugU6MafHgyhbkgKQjeMiIUZmmJFz1Vk09WF/qEXFybUtXqt1SyDRVn6FbLmYBuwRGIpQCzFoXn2h1X0ZjNEjkpBMwd+EsISLQ8UQeL2jd39WDqyUWinL9pttR5xAt9ugux2AYz2jFE+omot7GNwgS069E7BPsYU+d0fhD6oovidqEdOfGWOL+PiSdVnwYiJ12ZtvHsLfc1tVcLkVjBFjG3zggF+EPX6BS/IuFz7W3Sy2PDx2PN43uBeYN7gcHICY3fuxtihjPURVGEUViI4Yz8xNU4PD7MvUHWlG9uAvrz37UHd7AfuipUcZmqHYlfdvXn3SPY8bsw==")] {
+            assert_eq!(run(&spec("rsa-oaep", "decrypt", alg, PRIVADA), c).unwrap(), json!("hola"), "{alg}");
+        }
+        assert_eq!(run(&spec("jwe", "decrypt", "", PRIVADA), "eyJhbGciOiJSU0EtT0FFUC0yNTYiLCJlbmMiOiJBMjU2R0NNIn0.I1V3fyV_44sKt32VGgSlua51BSSYyOM1vuJiOLHsfgERiUie6GTqnWDwidtO3d1dL0o_qZdfjqXJ3IG5bXVQw-NNZ41-qjUxq3dR5Etorjwb8hgfsWfics_17bABFl7WUOWvo18ZxxNo--X3HHf0DvEHBTDrR4cUgRKsIi5umiR2VR2X8b5H334jEa545rbWolvHpRq-W79i_5o0DQ-phHHveexi_ctoXcvc7BMKxUoVqUMUCVbmyIXEMdlM5Tu0Pkl-_v9vq1peBgda-lUOkcN9pGAXH3FkNMNZ0jk9kv9h_5NetcAEnNOmBfK4-scT4mhP7OX00fcsIz4fanC8gQ.5wBCxflhdZ8-NQGk.YFpDMN_xSioWewSO0A.MkL3XOcDVJXsFSLHIcEymw").unwrap(), json!({"monto": 150}));
+    }
+}
